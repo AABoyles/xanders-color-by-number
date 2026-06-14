@@ -1,0 +1,2785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Color by Number">
+<link rel="manifest" href="manifest.json">
+<title>Xander's Color by Number</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --card: #0f3460;
+    --accent: #e94560;
+    --text: #eaeaea;
+    --muted: #8892a4;
+    --radius: 12px;
+    --palette-h: 88px;
+    --toolbar-h: 60px;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* ── SCREENS ─────────────────────────────────── */
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity 0.3s, transform 0.3s; }
+  .screen.hidden { opacity: 0; pointer-events: none; transform: translateY(12px); }
+
+  /* ── GALLERY ─────────────────────────────────── */
+  #gallery-screen { background: var(--bg); }
+
+  .gallery-header {
+    padding: 56px 20px 16px;
+    text-align: center;
+  }
+  .gallery-header h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+  .gallery-header p { color: var(--muted); margin-top: 4px; font-size: 14px; }
+
+  .gallery-grid {
+    flex: 1; overflow-y: auto; display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 10px; padding: 0 14px 20px; align-content: start;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* ── CUSTOM CARD ─────────────────────────────── */
+  .gallery-card.custom-card {
+    border: 2px dashed var(--muted); background: transparent;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; aspect-ratio: 1; gap: 6px;
+    color: var(--muted); font-size: 13px; font-weight: 600;
+    min-height: 80px;
+  }
+  .gallery-card.custom-card:active { transform: scale(0.95); }
+  .custom-card-icon { font-size: 28px; line-height: 1; }
+
+  /* ── CUSTOM MODAL ────────────────────────────── */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,0,0,0.65); display: flex;
+    align-items: flex-end; justify-content: center;
+    padding: 0 0 env(safe-area-inset-bottom);
+    transition: opacity 0.2s;
+  }
+  .modal-overlay.hidden { display: none; }
+  .modal-sheet {
+    background: var(--surface); border-radius: 20px 20px 0 0;
+    width: 100%; max-width: 480px; padding: 24px 20px 32px;
+    position: relative;
+  }
+  .modal-sheet h2 { font-size: 18px; font-weight: 800; margin-bottom: 20px; }
+  .modal-close {
+    position: absolute; top: 16px; right: 18px;
+    background: var(--card); border: none; border-radius: 50%;
+    width: 30px; height: 30px; font-size: 18px; color: var(--muted);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .file-drop-zone {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    border: 2px dashed var(--card); border-radius: var(--radius);
+    padding: 28px 20px; cursor: pointer; transition: border-color 0.15s;
+    color: var(--muted); font-size: 14px; font-weight: 600;
+  }
+  .file-drop-zone:active { border-color: var(--accent); }
+  .file-drop-zone .drop-icon { font-size: 36px; }
+  #file-input { display: none; }
+  .modal-divider {
+    display: flex; align-items: center; gap: 10px;
+    color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 1px; margin: 16px 0;
+  }
+  .modal-divider::before, .modal-divider::after {
+    content: ''; flex: 1; height: 1px; background: var(--card);
+  }
+  .modal-url-row { display: flex; gap: 8px; }
+  .modal-url-row input[type=url] {
+    flex: 1; background: var(--bg); border: 1.5px solid var(--card);
+    border-radius: var(--radius); padding: 12px 14px; color: var(--text);
+    font-size: 15px; outline: none; -webkit-appearance: none;
+  }
+  .modal-url-row input[type=url]::placeholder { color: var(--muted); }
+  .modal-url-row input[type=url]:focus { border-color: var(--accent); }
+  .modal-url-row button {
+    background: var(--accent); border: none; border-radius: var(--radius);
+    color: #fff; font-size: 15px; font-weight: 700; padding: 0 20px;
+    cursor: pointer; white-space: nowrap;
+  }
+
+  .gallery-card {
+    background: var(--surface); border-radius: var(--radius);
+    overflow: hidden; cursor: pointer; transition: transform 0.15s;
+    border: 2px solid transparent; position: relative;
+  }
+  .gallery-card:active { transform: scale(0.97); }
+  .gallery-card canvas { width: 100%; display: block; aspect-ratio: 1; image-rendering: pixelated; }
+  .gallery-card .label {
+    padding: 5px 7px; font-size: 11px; font-weight: 600; color: var(--text);
+  }
+
+  /* ── SAVES SECTION ───────────────────────────── */
+  #saves-section { display: none; padding: 0 14px 4px; }
+  #saves-section.visible { display: block; }
+  .saves-title {
+    font-size: 11px; font-weight: 700; color: var(--accent);
+    text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;
+  }
+  .saves-scroll {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 10px; margin-bottom: 10px;
+  }
+  .save-card {
+    background: var(--surface); border-radius: var(--radius);
+    overflow: hidden; cursor: pointer;
+    border: 2px solid var(--accent); transition: transform 0.15s; position: relative;
+  }
+  .save-card:active { transform: scale(0.97); }
+  .save-card img { width: 100%; display: block; aspect-ratio: 1; object-fit: cover; }
+  .save-card .save-info { padding: 5px 7px; }
+  .save-card .save-name {
+    font-size: 11px; font-weight: 600; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .save-card .save-pct { font-size: 11px; color: var(--accent); font-weight: 800; }
+  .save-card .del-btn {
+    position: absolute; top: 4px; right: 4px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(0,0,0,0.65); border: none; color: #fff;
+    font-size: 14px; line-height: 1; display: flex;
+    align-items: center; justify-content: center; cursor: pointer;
+  }
+
+  .settings-fab {
+    position: fixed; top: 28px; right: 24px;
+    width: 56px; height: 56px; border-radius: 50%;
+    background: var(--accent); border: none; cursor: pointer;
+    font-size: 24px; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 20px rgba(233,69,96,0.5);
+    z-index: 10;
+  }
+
+  /* ── SETTINGS SHEET ──────────────────────────── */
+  #settings-sheet {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(0,0,0,0.6);
+    display: flex; align-items: flex-end;
+    opacity: 0; pointer-events: none; transition: opacity 0.25s;
+  }
+  #settings-sheet.open { opacity: 1; pointer-events: auto; }
+  #settings-sheet .sheet-body {
+    background: var(--surface); border-radius: 20px 20px 0 0;
+    width: 100%; padding: 20px 24px 48px;
+    transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+  }
+  #settings-sheet.open .sheet-body { transform: translateY(0); }
+
+  .sheet-handle {
+    width: 36px; height: 4px; border-radius: 2px;
+    background: var(--muted); margin: 0 auto 20px;
+  }
+  .sheet-title { font-size: 18px; font-weight: 700; margin-bottom: 20px; }
+
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .setting-row:last-child { border-bottom: none; }
+  .setting-label { font-size: 15px; }
+  .setting-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .slider-wrap { display: flex; align-items: center; gap: 10px; }
+  .slider-wrap input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 140px; height: 4px; border-radius: 2px;
+    background: var(--card); outline: none;
+  }
+  .slider-wrap input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 22px; height: 22px;
+    border-radius: 50%; background: var(--accent); cursor: pointer;
+    box-shadow: 0 0 0 3px rgba(233,69,96,0.25);
+  }
+  .slider-val { min-width: 30px; text-align: right; font-weight: 700; font-size: 15px; }
+
+  /* Toggle switch */
+  .toggle { position: relative; width: 50px; height: 28px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute; inset: 0; border-radius: 14px;
+    background: var(--card); transition: background 0.2s; cursor: pointer;
+  }
+  .toggle input:checked + .toggle-track { background: var(--accent); }
+  .toggle-thumb {
+    position: absolute; top: 3px; left: 3px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; transition: transform 0.2s; pointer-events: none;
+  }
+  .toggle input:checked ~ .toggle-thumb { transform: translateX(22px); }
+
+  /* Segmented control */
+  .seg-ctrl {
+    display: flex; border-radius: 8px; overflow: hidden;
+    border: 1.5px solid var(--card);
+  }
+  .seg-btn {
+    background: none; border: none; color: var(--muted);
+    font-size: 13px; font-weight: 700; padding: 8px 16px;
+    cursor: pointer; transition: background 0.15s, color 0.15s;
+  }
+  .seg-btn.active { background: var(--accent); color: #fff; }
+  .setting-row-stack { flex-direction: column; align-items: stretch; gap: 10px; }
+  .seg-2x2 {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 1.5px; background: var(--card);
+    border-radius: 8px; overflow: hidden; border: 1.5px solid var(--card);
+  }
+  .seg-2x2 .seg-btn { background: var(--surface); padding: 9px 8px; font-size: 12px; }
+  .seg-2x2 .seg-btn.active { background: var(--accent); color: #fff; }
+
+  /* ── GAME SCREEN ──────────────────────────────── */
+  #game-screen { background: #111; }
+
+  .toolbar {
+    height: var(--toolbar-h); background: var(--surface);
+    display: flex; align-items: center; padding: 0 16px;
+    gap: 12px; flex-shrink: 0;
+    padding-top: env(safe-area-inset-top, 0);
+  }
+  .toolbar-btn {
+    background: none; border: none; color: var(--text);
+    font-size: 22px; width: 44px; height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 10px; cursor: pointer;
+  }
+  .toolbar-btn:active { background: rgba(255,255,255,0.1); }
+  .toolbar-btn.hint-active { background: rgba(255,215,0,0.25); color: #FFD700; }
+  .toolbar-title { flex: 1; font-size: 16px; font-weight: 700; text-align: center; }
+  .progress-text { font-size: 13px; color: var(--muted); white-space: nowrap; }
+
+  .game-canvas-wrap {
+    flex: 1; overflow: hidden; position: relative;
+    background: #1a1a2e;
+    cursor: crosshair;
+  }
+
+  #game-canvas {
+    position: absolute; top: 0; left: 0;
+    touch-action: none;
+    image-rendering: pixelated;
+  }
+
+  /* Palette */
+  .palette-bar {
+    height: var(--palette-h); background: var(--surface);
+    display: flex; align-items: center;
+    padding: 0 12px;
+    gap: 8px; overflow-x: auto; flex-shrink: 0;
+    padding-bottom: env(safe-area-inset-bottom, 8px);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .palette-bar::-webkit-scrollbar { display: none; }
+
+  .palette-swatch {
+    flex-shrink: 0;
+    width: 52px; height: 52px; border-radius: 26px;
+    border: 3px solid transparent;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 800;
+    cursor: pointer; transition: transform 0.1s, border-color 0.1s;
+    position: relative;
+  }
+  .palette-swatch.selected {
+    border-color: #fff;
+    transform: scale(1.15);
+    z-index: 2;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.4);
+  }
+  .palette-swatch.done::after {
+    content: '✓';
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; background: rgba(0,0,0,0.35); border-radius: 7px;
+  }
+
+  /* ── CONFETTI CANVAS ─────────────────────────── */
+  #confetti-canvas {
+    position: fixed; inset: 0; z-index: 100;
+    pointer-events: none; display: none;
+  }
+
+  /* ── COMPLETION OVERLAY ───────────────────────── */
+  #complete-overlay {
+    position: fixed; inset: 0; z-index: 90;
+    background: rgba(0,0,0,0.7);
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 20px;
+    text-align: center; padding: 40px;
+  }
+  #complete-overlay.show { display: flex; }
+  #complete-overlay h2 { font-size: 36px; font-weight: 900; }
+  #complete-overlay p { color: var(--muted); font-size: 16px; }
+  #complete-overlay button {
+    background: var(--accent); border: none; border-radius: 14px;
+    color: #fff; font-size: 17px; font-weight: 700;
+    padding: 16px 40px; cursor: pointer; margin-top: 8px;
+  }
+
+  /* ── LOADING ──────────────────────────────────── */
+  #loading-overlay {
+    position: fixed; inset: 0; z-index: 200;
+    background: var(--bg);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px;
+    transition: opacity 0.4s;
+  }
+  #loading-overlay.hidden { opacity: 0; pointer-events: none; }
+  .spinner {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: 4px solid var(--card);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-label { font-size: 15px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-label">Preparing image…</div>
+</div>
+
+<!-- ── GALLERY SCREEN ────────────────────────── -->
+<div id="gallery-screen" class="screen">
+  <div class="gallery-header">
+    <h1>🎨 Xander's Color by Number</h1>
+    <p>Pick an image to start painting</p>
+  </div>
+  <div id="saves-section">
+    <div class="saves-title">Continue Playing</div>
+    <div class="saves-scroll" id="saves-scroll"></div>
+  </div>
+  <div class="gallery-grid" id="gallery-grid"></div>
+  <button class="settings-fab" id="settings-fab-btn" title="Settings">⚙️</button>
+</div>
+
+<!-- ── CUSTOM IMAGE MODAL ─────────────────────── -->
+<div id="custom-modal" class="modal-overlay hidden">
+  <div class="modal-sheet">
+    <button class="modal-close" id="modal-close-btn">×</button>
+    <h2>Custom Image</h2>
+    <label class="file-drop-zone" for="file-input">
+      <div class="drop-icon">📷</div>
+      Choose a photo from your library
+      <input id="file-input" type="file" accept="image/*">
+    </label>
+    <div class="modal-divider"><span>or</span></div>
+    <div class="modal-url-row">
+      <input id="url-input" type="url" inputmode="url" placeholder="Paste an image URL…">
+      <button id="url-go-btn">Go</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── GAME SCREEN ────────────────────────────── -->
+<div id="game-screen" class="screen hidden">
+  <div class="toolbar">
+    <button class="toolbar-btn" id="back-btn">←</button>
+    <span class="toolbar-title" id="game-title">Painting</span>
+    <span class="progress-text" id="progress-text">0%</span>
+    <button class="toolbar-btn" id="hint-btn" title="Highlight next color">💡</button>
+    <button class="toolbar-btn" id="reset-btn" title="Reset puzzle">↩</button>
+  </div>
+  <div class="game-canvas-wrap" id="canvas-wrap">
+    <canvas id="game-canvas"></canvas>
+  </div>
+  <div class="palette-bar" id="palette-bar"></div>
+</div>
+
+<!-- ── SETTINGS SHEET ─────────────────────────── -->
+<div id="settings-sheet">
+  <div class="sheet-body">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">Difficulty Settings</div>
+
+    <div class="setting-row setting-row-stack">
+      <div>
+        <div class="setting-label">Grid Style</div>
+        <div class="setting-sub">Shape of color regions</div>
+      </div>
+      <div class="seg-ctrl seg-2x2">
+        <button class="seg-btn active" id="seg-square">Grid</button>
+        <button class="seg-btn" id="seg-triangle">Triangles</button>
+        <button class="seg-btn" id="seg-hexagon">Hexagons</button>
+        <button class="seg-btn" id="seg-voronoi">Mosaic</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label" id="res-label">Grid Resolution</div>
+        <div class="setting-sub" id="res-sub">Number of cells per side</div>
+      </div>
+      <div class="slider-wrap">
+        <input type="range" id="res-slider" min="10" max="60" step="5" value="25">
+        <span class="slider-val" id="res-val">25</span>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Number of Colors</div>
+        <div class="setting-sub">Fewer = easier</div>
+      </div>
+      <div class="slider-wrap">
+        <input type="range" id="colors-slider" min="4" max="24" step="1" value="10">
+        <span class="slider-val" id="colors-val">10</span>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Prevent Wrong Fills</div>
+        <div class="setting-sub">Incorrect taps are rejected</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="strict-toggle" checked>
+        <span class="toggle-track"></span>
+        <span class="toggle-thumb"></span>
+      </label>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Show Numbers</div>
+        <div class="setting-sub">Display color numbers in cells</div>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="numbers-toggle" checked>
+        <span class="toggle-track"></span>
+        <span class="toggle-thumb"></span>
+      </label>
+    </div>
+  </div>
+</div>
+
+<!-- ── CONFETTI CANVAS ────────────────────────── -->
+<canvas id="confetti-canvas"></canvas>
+
+<!-- ── COMPLETION OVERLAY ────────────────────── -->
+<div id="complete-overlay">
+  <div style="font-size:72px">🎉</div>
+  <h2>You did it!</h2>
+  <p>Beautiful work, Xander!</p>
+  <button id="play-again-btn">Play Again</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  SAMPLE IMAGE GENERATORS
+// ═══════════════════════════════════════════════════════
+const SAMPLES = [
+  { id: 'sun', label: '☀️ Sunny Day', draw: drawSunnyDay },
+  { id: 'flower', label: '🌸 Big Flower', draw: drawFlower },
+  { id: 'fish', label: '🐟 Happy Fish', draw: drawFish },
+  { id: 'rocket', label: '🚀 Rocket', draw: drawRocket },
+  { id: 'castle', label: '🏰 Castle', draw: drawCastle },
+  { id: 'butterfly', label: '🦋 Butterfly', draw: drawButterfly },
+  { id: 'rainbow', label: '🌈 Rainbow', draw: drawRainbow },
+  { id: 'dinosaur', label: '🦕 Dinosaur', draw: drawDinosaur },
+  { id: 'pizza', label: '🍕 Pizza', draw: drawPizza },
+  { id: 'penguin', label: '🐧 Penguin', draw: drawPenguin },
+  { id: 'sailboat', label: '⛵ Sailboat', draw: drawSailboat },
+  { id: 'cactus', label: '🌵 Cactus', draw: drawCactus },
+  { id: 'icecream', label: '🍦 Ice Cream', draw: drawIceCream },
+  { id: 'train', label: '🚂 Train', draw: drawTrain },
+  { id: 'volcano', label: '🌋 Volcano', draw: drawVolcano },
+  { id: 'balloon', label: '🎈 Hot Air Balloon', draw: drawBalloon },
+  { id: 'owl', label: '🦉 Owl', draw: drawOwl },
+  { id: 'underwater', label: '🐙 Underwater', draw: drawUnderwater },
+];
+
+function drawSunnyDay(ctx, w, h) {
+  // Sky
+  ctx.fillStyle = '#87CEEB'; ctx.fillRect(0, 0, w, h);
+  // Ground
+  ctx.fillStyle = '#7CFC00'; ctx.fillRect(0, h * 0.7, w, h * 0.3);
+  // Sun
+  ctx.fillStyle = '#FFD700';
+  ctx.beginPath(); ctx.arc(w * 0.75, h * 0.2, w * 0.12, 0, Math.PI * 2); ctx.fill();
+  // Sun rays
+  ctx.strokeStyle = '#FFD700'; ctx.lineWidth = w * 0.018;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.75 + Math.cos(a) * w * 0.15, h * 0.2 + Math.sin(a) * w * 0.15);
+    ctx.lineTo(w * 0.75 + Math.cos(a) * w * 0.22, h * 0.2 + Math.sin(a) * w * 0.22);
+    ctx.stroke();
+  }
+  // House body
+  ctx.fillStyle = '#E8C4A0'; ctx.fillRect(w * 0.1, h * 0.5, w * 0.4, h * 0.2);
+  // Roof
+  ctx.fillStyle = '#C0392B';
+  ctx.beginPath(); ctx.moveTo(w * 0.05, h * 0.5); ctx.lineTo(w * 0.3, h * 0.28); ctx.lineTo(w * 0.55, h * 0.5); ctx.fill();
+  // Door
+  ctx.fillStyle = '#8B4513'; ctx.fillRect(w * 0.25, h * 0.58, w * 0.1, h * 0.12);
+  // Window
+  ctx.fillStyle = '#ADD8E6'; ctx.fillRect(w * 0.15, h * 0.54, w * 0.08, h * 0.07);
+  // Clouds
+  ctx.fillStyle = '#fff';
+  [[0.2, 0.12, 0.1], [0.35, 0.08, 0.08]].forEach(([cx, cy, r]) => {
+    ctx.beginPath(); ctx.arc(w * cx, h * cy, w * r, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * (cx + 0.06), h * cy, w * r * 0.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w * (cx - 0.06), h * cy, w * r * 0.75, 0, Math.PI * 2); ctx.fill();
+  });
+  // Tree
+  ctx.fillStyle = '#228B22';
+  ctx.beginPath(); ctx.arc(w * 0.72, h * 0.6, w * 0.07, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(w * 0.72, h * 0.55, w * 0.06, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#8B4513'; ctx.fillRect(w * 0.71, h * 0.67, w * 0.02, h * 0.05);
+}
+
+function drawFlower(ctx, w, h) {
+  ctx.fillStyle = '#E8F5E9'; ctx.fillRect(0, 0, w, h);
+  // Stem
+  ctx.strokeStyle = '#2E7D32'; ctx.lineWidth = w * 0.04;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.95); ctx.lineTo(w * 0.5, h * 0.55); ctx.stroke();
+  // Leaves
+  ctx.fillStyle = '#4CAF50';
+  ctx.beginPath(); ctx.ellipse(w * 0.35, h * 0.75, w * 0.12, w * 0.05, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(w * 0.65, h * 0.68, w * 0.12, w * 0.05, 0.5, 0, Math.PI * 2); ctx.fill();
+  // Petals
+  const petals = [
+    '#FF6B6B', '#FF8E53', '#FFD93D', '#6BCB77', '#4FACFE', '#845EC2', '#FF6B9D', '#F8BBD9'
+  ];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.fillStyle = petals[i];
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5 + Math.cos(a) * w * 0.2, h * 0.4 + Math.sin(a) * w * 0.2, w * 0.1, w * 0.06, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Center
+  ctx.fillStyle = '#FFD700';
+  ctx.beginPath(); ctx.arc(w * 0.5, h * 0.4, w * 0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#FF8F00';
+  ctx.beginPath(); ctx.arc(w * 0.5, h * 0.4, w * 0.06, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawFish(ctx, w, h) {
+  ctx.fillStyle = '#006994'; ctx.fillRect(0, 0, w, h);
+  // Water waves
+  ctx.fillStyle = '#0077BE';
+  for (let y = 0; y < h; y += h * 0.08) {
+    ctx.beginPath(); ctx.fillRect(0, y, w, h * 0.04);
+  }
+  // Bubbles
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  [[0.2, 0.3, 0.02], [0.3, 0.15, 0.015], [0.75, 0.4, 0.025]].forEach(([x, y, r]) => {
+    ctx.beginPath(); ctx.arc(w * x, h * y, w * r, 0, Math.PI * 2); ctx.fill();
+  });
+  // Fish body
+  ctx.fillStyle = '#FF6B35';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h * 0.55, w * 0.3, h * 0.14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Tail
+  ctx.fillStyle = '#E55A2B';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.2, h * 0.55);
+  ctx.lineTo(w * 0.06, h * 0.43);
+  ctx.lineTo(w * 0.06, h * 0.67);
+  ctx.closePath(); ctx.fill();
+  // Fin top
+  ctx.fillStyle = '#FF8C42';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.45, h * 0.42);
+  ctx.lineTo(w * 0.5, h * 0.3);
+  ctx.lineTo(w * 0.65, h * 0.42);
+  ctx.closePath(); ctx.fill();
+  // Eye
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(w * 0.66, h * 0.52, w * 0.04, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.arc(w * 0.67, h * 0.52, w * 0.02, 0, Math.PI * 2); ctx.fill();
+  // Scales
+  ctx.strokeStyle = '#C85A1E'; ctx.lineWidth = 1.5;
+  for (let sx = 0.35; sx < 0.72; sx += 0.08) {
+    ctx.beginPath(); ctx.arc(w * sx, h * 0.55, w * 0.05, 0.2, Math.PI - 0.2); ctx.stroke();
+  }
+  // Seaweed
+  ctx.strokeStyle = '#2E7D32'; ctx.lineWidth = w * 0.025; ctx.lineCap = 'round';
+  [[0.15, 0.7], [0.85, 0.65]].forEach(([x, y]) => {
+    ctx.beginPath();
+    ctx.moveTo(w * x, h);
+    ctx.bezierCurveTo(w * (x - 0.04), h * 0.88, w * (x + 0.04), h * 0.8, w * x, h * y);
+    ctx.stroke();
+  });
+}
+
+function drawRocket(ctx, w, h) {
+  // Space
+  ctx.fillStyle = '#0a0a2e'; ctx.fillRect(0, 0, w, h);
+  // Stars
+  ctx.fillStyle = '#fff';
+  const rng = (s) => { let x = Math.sin(s) * 10000; return x - Math.floor(x); };
+  for (let i = 0; i < 40; i++) {
+    ctx.beginPath();
+    ctx.arc(rng(i * 7) * w, rng(i * 13) * h, rng(i * 3) * 2 + 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Exhaust flame
+  ctx.fillStyle = '#FF6B00';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.38, h * 0.78); ctx.lineTo(w * 0.5, h * 0.95); ctx.lineTo(w * 0.62, h * 0.78);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#FFD700';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.42, h * 0.78); ctx.lineTo(w * 0.5, h * 0.88); ctx.lineTo(w * 0.58, h * 0.78);
+  ctx.closePath(); ctx.fill();
+  // Rocket body
+  ctx.fillStyle = '#E0E0E0';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5, h * 0.12);
+  ctx.bezierCurveTo(w * 0.35, h * 0.25, w * 0.33, h * 0.55, w * 0.35, h * 0.78);
+  ctx.lineTo(w * 0.65, h * 0.78);
+  ctx.bezierCurveTo(w * 0.67, h * 0.55, w * 0.65, h * 0.25, w * 0.5, h * 0.12);
+  ctx.fill();
+  // Nose cone
+  ctx.fillStyle = '#E94560';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5, h * 0.06); ctx.lineTo(w * 0.38, h * 0.28); ctx.lineTo(w * 0.62, h * 0.28);
+  ctx.closePath(); ctx.fill();
+  // Window
+  ctx.fillStyle = '#4FC3F7';
+  ctx.beginPath(); ctx.arc(w * 0.5, h * 0.46, w * 0.09, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#81D4FA';
+  ctx.beginPath(); ctx.arc(w * 0.46, h * 0.43, w * 0.03, 0, Math.PI * 2); ctx.fill();
+  // Fins
+  ctx.fillStyle = '#E94560';
+  // Left fin
+  ctx.beginPath();
+  ctx.moveTo(w * 0.35, h * 0.65); ctx.lineTo(w * 0.18, h * 0.82); ctx.lineTo(w * 0.35, h * 0.78);
+  ctx.closePath(); ctx.fill();
+  // Right fin
+  ctx.beginPath();
+  ctx.moveTo(w * 0.65, h * 0.65); ctx.lineTo(w * 0.82, h * 0.82); ctx.lineTo(w * 0.65, h * 0.78);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawCastle(ctx, w, h) {
+  ctx.fillStyle = '#87CEEB'; ctx.fillRect(0, 0, w, h * 0.65);
+  ctx.fillStyle = '#7CFC00'; ctx.fillRect(0, h * 0.65, w, h * 0.35);
+  // Main wall
+  ctx.fillStyle = '#B0B0B0'; ctx.fillRect(w * 0.15, h * 0.45, w * 0.7, h * 0.22);
+  // Crenellations main
+  ctx.fillStyle = '#B0B0B0';
+  for (let i = 0; i < 7; i++) ctx.fillRect(w * (0.15 + i * 0.1), h * 0.38, w * 0.07, h * 0.08);
+  // Left tower
+  ctx.fillStyle = '#989898'; ctx.fillRect(w * 0.08, h * 0.35, w * 0.18, h * 0.32);
+  for (let i = 0; i < 3; i++) ctx.fillRect(w * (0.08 + i * 0.06), h * 0.28, w * 0.045, h * 0.08);
+  // Right tower
+  ctx.fillStyle = '#989898'; ctx.fillRect(w * 0.74, h * 0.35, w * 0.18, h * 0.32);
+  for (let i = 0; i < 3; i++) ctx.fillRect(w * (0.74 + i * 0.06), h * 0.28, w * 0.045, h * 0.08);
+  // Gate arch
+  ctx.fillStyle = '#333';
+  ctx.beginPath();
+  ctx.arc(w * 0.5, h * 0.62, w * 0.1, Math.PI, 0); ctx.rect(w * 0.4, h * 0.62, w * 0.2, h * 0.05); ctx.fill();
+  // Flags
+  [w * 0.11, w * 0.77].forEach((x, i) => {
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, h * 0.28); ctx.lineTo(x, h * 0.12); ctx.stroke();
+    ctx.fillStyle = i === 0 ? '#E94560' : '#4FC3F7';
+    ctx.fillRect(x, h * 0.12, w * 0.08, h * 0.06);
+  });
+  // Windows
+  ctx.fillStyle = '#87CEEB';
+  [[0.17, 0.5], [0.75, 0.5]].forEach(([x, y]) => {
+    ctx.fillRect(w * x, h * y, w * 0.06, h * 0.06);
+  });
+  // Sun
+  ctx.fillStyle = '#FFD700';
+  ctx.beginPath(); ctx.arc(w * 0.82, h * 0.12, w * 0.07, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawButterfly(ctx, w, h) {
+  ctx.fillStyle = '#E8F5E9'; ctx.fillRect(0, 0, w, h);
+  // Background flowers
+  ctx.fillStyle = '#FFCDD2';
+  [[0.1, 0.85], [0.9, 0.8], [0.5, 0.92]].forEach(([x, y]) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath(); ctx.arc(w * x + Math.cos(a) * 12, h * y + Math.sin(a) * 12, 8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#FFD700'; ctx.beginPath(); ctx.arc(w * x, h * y, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFCDD2';
+  });
+
+  // Upper wings
+  ctx.fillStyle = '#FF6B6B';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.3, h * 0.38, w * 0.22, h * 0.2, -0.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(w * 0.7, h * 0.38, w * 0.22, h * 0.2, 0.6, 0, Math.PI * 2); ctx.fill();
+  // Lower wings
+  ctx.fillStyle = '#FF8E53';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.32, h * 0.62, w * 0.18, h * 0.16, 0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(w * 0.68, h * 0.62, w * 0.18, h * 0.16, -0.4, 0, Math.PI * 2); ctx.fill();
+  // Wing patterns
+  ctx.fillStyle = '#FFD700';
+  [[0.28, 0.36], [0.72, 0.36]].forEach(([x, y]) => {
+    ctx.beginPath(); ctx.arc(w * x, h * y, w * 0.05, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  // Wing veins
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 1.5;
+  [[0.5, 0.5, 0.28, 0.3], [0.5, 0.5, 0.72, 0.3],
+   [0.5, 0.6, 0.32, 0.68], [0.5, 0.6, 0.68, 0.68]].forEach(([x1, y1, x2, y2]) => {
+    ctx.beginPath(); ctx.moveTo(w * x1, h * y1); ctx.lineTo(w * x2, h * y2); ctx.stroke();
+  });
+  // Body
+  ctx.fillStyle = '#333';
+  ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.5, w * 0.025, h * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+  // Head
+  ctx.fillStyle = '#333';
+  ctx.beginPath(); ctx.arc(w * 0.5, h * 0.3, w * 0.025, 0, Math.PI * 2); ctx.fill();
+  // Antennae
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.28); ctx.quadraticCurveTo(w * 0.42, h * 0.18, w * 0.4, h * 0.13); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w * 0.5, h * 0.28); ctx.quadraticCurveTo(w * 0.58, h * 0.18, w * 0.6, h * 0.13); ctx.stroke();
+  ctx.fillStyle = '#333';
+  [[0.4, 0.13], [0.6, 0.13]].forEach(([x, y]) => {
+    ctx.beginPath(); ctx.arc(w * x, h * y, 4, 0, Math.PI * 2); ctx.fill();
+  });
+}
+
+function drawRainbow(ctx, w, h) {
+  // Sky gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#87CEEB'); sky.addColorStop(1, '#E0F7FA');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+  // Ground
+  ctx.fillStyle = '#A5D6A7'; ctx.fillRect(0, h * 0.75, w, h * 0.25);
+  // Rainbow bands (outermost first)
+  const bands = ['#FF0000','#FF7F00','#FFFF00','#00CC00','#0000FF','#8B00FF'];
+  bands.forEach((color, i) => {
+    const r = w * (0.72 - i * 0.075);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w * 0.065;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.82, r, Math.PI, 0);
+    ctx.stroke();
+  });
+  // Clouds
+  ctx.fillStyle = '#fff';
+  [[0.12, 0.18, 0.09], [0.82, 0.22, 0.08]].forEach(([cx, cy, r]) => {
+    [-0.07, 0, 0.07].forEach(dx => {
+      ctx.beginPath(); ctx.arc(w*(cx+dx), h*cy, w*r, 0, Math.PI*2); ctx.fill();
+    });
+  });
+  // Sun peeking behind cloud
+  ctx.fillStyle = '#FFD700';
+  ctx.beginPath(); ctx.arc(w*0.15, h*0.12, w*0.06, 0, Math.PI*2); ctx.fill();
+  // Puddle
+  ctx.fillStyle = 'rgba(100,180,255,0.5)';
+  ctx.beginPath(); ctx.ellipse(w*0.5, h*0.92, w*0.18, h*0.04, 0, 0, Math.PI*2); ctx.fill();
+}
+
+function drawDinosaur(ctx, w, h) {
+  // Jungle background
+  ctx.fillStyle = '#C8E6C9'; ctx.fillRect(0, 0, w, h);
+  // Ground
+  ctx.fillStyle = '#8D6E63'; ctx.fillRect(0, h*0.8, w, h*0.2);
+  ctx.fillStyle = '#558B2F'; ctx.fillRect(0, h*0.78, w, h*0.04);
+  // Background trees
+  ctx.fillStyle = '#2E7D32';
+  [[0.05,0.55,0.08],[0.9,0.5,0.07],[0.75,0.6,0.09]].forEach(([x,y,r]) => {
+    ctx.beginPath(); ctx.arc(w*x, h*y, w*r, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle='#4E342E'; ctx.fillRect(w*x-w*0.012, h*y, w*0.024, h*0.22); ctx.fillStyle='#2E7D32';
+  });
+  // Body
+  ctx.fillStyle = '#66BB6A';
+  ctx.beginPath(); ctx.ellipse(w*0.52, h*0.6, w*0.22, h*0.15, 0.15, 0, Math.PI*2); ctx.fill();
+  // Neck + head
+  ctx.fillStyle = '#66BB6A';
+  ctx.beginPath();
+  ctx.moveTo(w*0.6, h*0.5); ctx.quadraticCurveTo(w*0.72, h*0.32, w*0.76, h*0.28);
+  ctx.quadraticCurveTo(w*0.82, h*0.25, w*0.84, h*0.38);
+  ctx.quadraticCurveTo(w*0.78, h*0.42, w*0.68, h*0.54);
+  ctx.closePath(); ctx.fill();
+  // Head
+  ctx.fillStyle = '#81C784';
+  ctx.beginPath(); ctx.ellipse(w*0.82, h*0.31, w*0.07, h*0.07, 0.3, 0, Math.PI*2); ctx.fill();
+  // Eye
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(w*0.85, h*0.28, w*0.022, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle='#1a1a1a'; ctx.beginPath(); ctx.arc(w*0.86, h*0.28, w*0.011, 0, Math.PI*2); ctx.fill();
+  // Smile
+  ctx.strokeStyle='#388E3C'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(w*0.82, h*0.33, w*0.03, 0.1, Math.PI-0.1); ctx.stroke();
+  // Tail
+  ctx.fillStyle='#66BB6A';
+  ctx.beginPath();
+  ctx.moveTo(w*0.3, h*0.62); ctx.quadraticCurveTo(w*0.1, h*0.65, w*0.05, h*0.75);
+  ctx.quadraticCurveTo(w*0.1, h*0.78, w*0.18, h*0.72);
+  ctx.quadraticCurveTo(w*0.28, h*0.7, w*0.35, h*0.68);
+  ctx.closePath(); ctx.fill();
+  // Legs
+  ctx.fillStyle='#4CAF50';
+  [[0.42,0.72,0.06,0.14],[0.56,0.72,0.06,0.14]].forEach(([x,y,rw,rh]) => {
+    ctx.beginPath(); ctx.ellipse(w*x, h*y, w*rw, h*rh, 0, 0, Math.PI*2); ctx.fill();
+  });
+  // Spots
+  ctx.fillStyle='#388E3C';
+  [[0.5,0.58,0.03],[0.6,0.62,0.025],[0.45,0.65,0.02]].forEach(([x,y,r]) => {
+    ctx.beginPath(); ctx.arc(w*x, h*y, w*r, 0, Math.PI*2); ctx.fill();
+  });
+  // Spines
+  ctx.fillStyle='#A5D6A7';
+  for (let i=0; i<5; i++) {
+    const sx = 0.38 + i*0.07, sy = 0.52 - Math.sin(i*0.5)*0.03;
+    ctx.beginPath(); ctx.moveTo(w*sx, h*sy); ctx.lineTo(w*(sx-0.02), h*(sy-0.06)); ctx.lineTo(w*(sx+0.02), h*(sy-0.02)); ctx.closePath(); ctx.fill();
+  }
+}
+
+function drawPizza(ctx, w, h) {
+  ctx.fillStyle = '#FFF8E1'; ctx.fillRect(0, 0, w, h);
+  // Whole pizza circle (crust)
+  ctx.fillStyle = '#D4A055';
+  ctx.beginPath(); ctx.arc(w*0.5, h*0.5, w*0.42, 0, Math.PI*2); ctx.fill();
+  // Sauce
+  ctx.fillStyle = '#C0392B';
+  ctx.beginPath(); ctx.arc(w*0.5, h*0.5, w*0.36, 0, Math.PI*2); ctx.fill();
+  // Cheese
+  ctx.fillStyle = '#F5E642';
+  ctx.beginPath(); ctx.arc(w*0.5, h*0.5, w*0.33, 0, Math.PI*2); ctx.fill();
+  // Slice lines
+  ctx.strokeStyle = '#C8A800'; ctx.lineWidth = 2;
+  for (let i=0; i<6; i++) {
+    const a = (i/6)*Math.PI*2;
+    ctx.beginPath();
+    ctx.moveTo(w*0.5, h*0.5);
+    ctx.lineTo(w*0.5 + Math.cos(a)*w*0.42, h*0.5 + Math.sin(a)*w*0.42);
+    ctx.stroke();
+  }
+  // Pepperoni
+  ctx.fillStyle = '#C0392B';
+  [[0.5,0.38],[0.38,0.55],[0.62,0.55],[0.5,0.62],[0.44,0.43],[0.57,0.43]].forEach(([x,y]) => {
+    ctx.beginPath(); ctx.arc(w*x, h*y, w*0.05, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle='#922B21'; ctx.beginPath(); ctx.arc(w*x, h*y, w*0.025, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle='#C0392B';
+  });
+  // Basil leaves
+  ctx.fillStyle = '#2E7D32';
+  [[0.43,0.6],[0.6,0.42]].forEach(([x,y]) => {
+    ctx.beginPath(); ctx.ellipse(w*x, h*y, w*0.04, w*0.02, 0.8, 0, Math.PI*2); ctx.fill();
+  });
+  // Crust edge highlight
+  ctx.strokeStyle = '#B8884A'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(w*0.5, h*0.5, w*0.41, 0, Math.PI*2); ctx.stroke();
+}
+
+function drawPenguin(ctx, w, h) {
+  // Arctic background
+  const sky = ctx.createLinearGradient(0,0,0,h*0.6);
+  sky.addColorStop(0,'#1565C0'); sky.addColorStop(1,'#42A5F5');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,w,h*0.6);
+  ctx.fillStyle='#E3F2FD'; ctx.fillRect(0,h*0.6,w,h*0.4);
+  // Ice chunks
+  ctx.fillStyle='#B3E5FC';
+  [[0.05,0.7,0.12,0.06],[0.82,0.75,0.1,0.05]].forEach(([x,y,rw,rh])=>{
+    ctx.beginPath(); ctx.ellipse(w*x,h*y,w*rw,h*rh,0,0,Math.PI*2); ctx.fill();
+  });
+  // Body
+  ctx.fillStyle='#1a1a2e';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.62,w*0.18,h*0.22,0,0,Math.PI*2); ctx.fill();
+  // White belly
+  ctx.fillStyle='#F5F5F5';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.65,w*0.1,h*0.16,0,0,Math.PI*2); ctx.fill();
+  // Head
+  ctx.fillStyle='#1a1a2e';
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.38,w*0.13,0,Math.PI*2); ctx.fill();
+  // Face white
+  ctx.fillStyle='#F5F5F5';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.4,w*0.08,h*0.07,0,0,Math.PI*2); ctx.fill();
+  // Eyes
+  ctx.fillStyle='#fff';
+  [[0.44,0.35],[0.56,0.35]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.025,0,Math.PI*2); ctx.fill();
+  });
+  ctx.fillStyle='#111';
+  [[0.45,0.352],[0.57,0.352]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.013,0,Math.PI*2); ctx.fill();
+  });
+  // Beak
+  ctx.fillStyle='#FF8F00';
+  ctx.beginPath(); ctx.moveTo(w*0.5,h*0.41); ctx.lineTo(w*0.46,h*0.44); ctx.lineTo(w*0.54,h*0.44); ctx.closePath(); ctx.fill();
+  // Wings
+  ctx.fillStyle='#1a1a2e';
+  [[0.32,0.6,-0.4],[0.68,0.6,0.4]].forEach(([x,y,rot])=>{
+    ctx.save(); ctx.translate(w*x,h*y); ctx.rotate(rot);
+    ctx.beginPath(); ctx.ellipse(0,0,w*0.07,h*0.12,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+  // Feet
+  ctx.fillStyle='#FF8F00';
+  [[0.43,0.83],[0.57,0.83]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.ellipse(w*x,h*y,w*0.06,h*0.025,0,0,Math.PI*2); ctx.fill();
+  });
+  // Stars
+  ctx.fillStyle='#fff';
+  [[0.1,0.08],[0.3,0.05],[0.7,0.1],[0.88,0.06],[0.15,0.2]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,1.5,0,Math.PI*2); ctx.fill();
+  });
+}
+
+function drawSailboat(ctx, w, h) {
+  // Sky
+  const sky = ctx.createLinearGradient(0,0,0,h*0.55);
+  sky.addColorStop(0,'#FF6B35'); sky.addColorStop(0.5,'#FFD93D'); sky.addColorStop(1,'#87CEEB');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,w,h*0.55);
+  // Sun setting
+  ctx.fillStyle='#FFD700';
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.55,w*0.09,Math.PI,0); ctx.fill();
+  // Water
+  ctx.fillStyle='#1565C0'; ctx.fillRect(0,h*0.55,w,h*0.45);
+  // Waves
+  ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=2;
+  for (let wy=0.58; wy<1; wy+=0.07) {
+    ctx.beginPath();
+    for (let wx=0; wx<=w; wx+=w*0.08) {
+      ctx.lineTo(wx, h*wy + Math.sin(wx/30)*4);
+    }
+    ctx.stroke();
+  }
+  // Sun reflection on water
+  ctx.fillStyle='rgba(255,200,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.7,w*0.08,h*0.12,0,0,Math.PI*2); ctx.fill();
+  // Hull
+  ctx.fillStyle='#8B4513';
+  ctx.beginPath();
+  ctx.moveTo(w*0.2,h*0.6); ctx.lineTo(w*0.3,h*0.72); ctx.lineTo(w*0.7,h*0.72); ctx.lineTo(w*0.8,h*0.6);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#A0522D';
+  ctx.fillRect(w*0.2,h*0.58,w*0.6,h*0.025);
+  // Mast
+  ctx.strokeStyle='#5D4037'; ctx.lineWidth=w*0.018;
+  ctx.beginPath(); ctx.moveTo(w*0.5,h*0.58); ctx.lineTo(w*0.5,h*0.22); ctx.stroke();
+  // Main sail
+  ctx.fillStyle='#fff';
+  ctx.beginPath();
+  ctx.moveTo(w*0.5,h*0.23); ctx.lineTo(w*0.78,h*0.55); ctx.lineTo(w*0.5,h*0.55);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='#ddd'; ctx.lineWidth=1; ctx.stroke();
+  // Fore sail
+  ctx.fillStyle='#E94560';
+  ctx.beginPath();
+  ctx.moveTo(w*0.5,h*0.26); ctx.lineTo(w*0.22,h*0.52); ctx.lineTo(w*0.5,h*0.55);
+  ctx.closePath(); ctx.fill();
+  // Flag
+  ctx.fillStyle='#FFD700';
+  ctx.beginPath(); ctx.moveTo(w*0.5,h*0.22); ctx.lineTo(w*0.62,h*0.26); ctx.lineTo(w*0.5,h*0.3); ctx.fill();
+}
+
+function drawCactus(ctx, w, h) {
+  // Desert sky gradient
+  const sky = ctx.createLinearGradient(0,0,0,h*0.65);
+  sky.addColorStop(0,'#FF6B35'); sky.addColorStop(0.4,'#FFD93D'); sky.addColorStop(1,'#FFF176');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,w,h*0.65);
+  // Sand dunes
+  ctx.fillStyle='#F4A460';
+  ctx.beginPath(); ctx.moveTo(0,h*0.65);
+  ctx.bezierCurveTo(w*0.25,h*0.55, w*0.5,h*0.7, w*0.75,h*0.6);
+  ctx.bezierCurveTo(w*0.88,h*0.55, w,h*0.65, w,h);
+  ctx.lineTo(0,h); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#DEB887'; ctx.fillRect(0,h*0.75,w,h*0.25);
+  // Mountains
+  ctx.fillStyle='#CD853F';
+  [[0.1,0.6,0.18],[0.82,0.58,0.15]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.moveTo(w*(x-r),h*y); ctx.lineTo(w*x,h*(y-0.2)); ctx.lineTo(w*(x+r),h*y); ctx.fill();
+  });
+  // Cactus trunk
+  ctx.fillStyle='#2E7D32';
+  ctx.beginPath(); ctx.roundRect(w*0.44,h*0.32, w*0.12, h*0.48, 8); ctx.fill();
+  // Left arm
+  ctx.beginPath(); ctx.roundRect(w*0.28,h*0.4, w*0.17, h*0.07, 6); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(w*0.28,h*0.28, w*0.07, h*0.19, 6); ctx.fill();
+  // Right arm
+  ctx.beginPath(); ctx.roundRect(w*0.55,h*0.46, w*0.17, h*0.07, 6); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(w*0.65,h*0.32, w*0.07, h*0.21, 6); ctx.fill();
+  // Cactus spines
+  ctx.strokeStyle='#A5D6A7'; ctx.lineWidth=1.5;
+  [[0.5,0.38],[0.5,0.48],[0.5,0.58],[0.5,0.68],[0.32,0.38],[0.68,0.38]].forEach(([x,y])=>{
+    [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dx,dy])=>{
+      ctx.beginPath(); ctx.moveTo(w*x,h*y); ctx.lineTo(w*x+dx*8,h*y+dy*8); ctx.stroke();
+    });
+  });
+  // Flowers on top
+  ctx.fillStyle='#FF69B4';
+  [[0.5,0.3],[0.31,0.26],[0.68,0.3]].forEach(([x,y])=>{
+    for (let i=0;i<6;i++){const a=(i/6)*Math.PI*2; ctx.beginPath(); ctx.arc(w*x+Math.cos(a)*7,h*y+Math.sin(a)*7,5,0,Math.PI*2); ctx.fill();}
+    ctx.fillStyle='#FFD700'; ctx.beginPath(); ctx.arc(w*x,h*y,4,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#FF69B4';
+  });
+  // Sun + rays
+  ctx.fillStyle='#FFD700';
+  ctx.beginPath(); ctx.arc(w*0.82,h*0.12,w*0.06,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#FFD700'; ctx.lineWidth=2;
+  for(let i=0;i<8;i++){const a=(i/8)*Math.PI*2; ctx.beginPath(); ctx.moveTo(w*0.82+Math.cos(a)*w*0.08,h*0.12+Math.sin(a)*w*0.08); ctx.lineTo(w*0.82+Math.cos(a)*w*0.11,h*0.12+Math.sin(a)*w*0.11); ctx.stroke();}
+}
+
+function drawIceCream(ctx, w, h) {
+  // Pastel background
+  ctx.fillStyle='#FCE4EC'; ctx.fillRect(0,0,w,h);
+  // Little clouds/stars
+  ctx.fillStyle='#fff';
+  [[0.1,0.1,0.05],[0.85,0.08,0.04],[0.15,0.9,0.04],[0.88,0.85,0.05]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*r,0,Math.PI*2); ctx.fill();
+  });
+  ctx.fillStyle='#FFD700';
+  for(let i=0;i<8;i++){const x=Math.sin(i*1.7)*0.4+0.5, y=Math.cos(i*2.1)*0.42+0.5; ctx.beginPath(); ctx.arc(w*x,h*y,3,0,Math.PI*2); ctx.fill();}
+  // Cone
+  ctx.fillStyle='#D4A055';
+  ctx.beginPath(); ctx.moveTo(w*0.5,h*0.9); ctx.lineTo(w*0.28,h*0.6); ctx.lineTo(w*0.72,h*0.6); ctx.closePath(); ctx.fill();
+  // Waffle grid on cone
+  ctx.strokeStyle='#B8884A'; ctx.lineWidth=1.5;
+  for(let i=1;i<5;i++){ const y=h*(0.6+i*0.07); const x1=w*(0.28+i*0.04); const x2=w*(0.72-i*0.04); ctx.beginPath(); ctx.moveTo(x1,y); ctx.lineTo(x2,y); ctx.stroke(); }
+  for(let i=-2;i<3;i++){ ctx.beginPath(); ctx.moveTo(w*0.5+i*w*0.12,h*0.6); ctx.lineTo(w*0.5,h*0.9); ctx.stroke(); }
+  // Strawberry scoop
+  ctx.fillStyle='#FF6B9D';
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.52,w*0.2,0,Math.PI*2); ctx.fill();
+  // Vanilla scoop on top
+  ctx.fillStyle='#FFF9C4';
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.36,w*0.17,0,Math.PI*2); ctx.fill();
+  // Mint scoop on top
+  ctx.fillStyle='#B2DFDB';
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.22,w*0.13,0,Math.PI*2); ctx.fill();
+  // Chocolate drizzle
+  ctx.strokeStyle='#5D4037'; ctx.lineWidth=3; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(w*0.42,h*0.35); ctx.quadraticCurveTo(w*0.36,h*0.44,w*0.34,h*0.52); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w*0.58,h*0.33); ctx.quadraticCurveTo(w*0.64,h*0.42,w*0.66,h*0.51); ctx.stroke();
+  // Cherry on top
+  ctx.fillStyle='#C62828';
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.12,w*0.045,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#388E3C'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(w*0.5,h*0.16); ctx.quadraticCurveTo(w*0.56,h*0.14,w*0.58,h*0.1); ctx.stroke();
+  // Sprinkles
+  const sprinkleColors=['#FF6B6B','#FFD700','#4FC3F7','#A5D6A7','#CE93D8'];
+  for(let i=0;i<14;i++){
+    const x=0.36+Math.random()*0.28, y=0.18+Math.random()*0.38;
+    ctx.fillStyle=sprinkleColors[i%5];
+    ctx.save(); ctx.translate(w*x,h*y); ctx.rotate(Math.random()*Math.PI);
+    ctx.fillRect(-5,-1.5,10,3); ctx.restore();
+  }
+}
+
+function drawTrain(ctx, w, h) {
+  // Sky
+  const sky = ctx.createLinearGradient(0,0,0,h*0.55);
+  sky.addColorStop(0,'#1565C0'); sky.addColorStop(1,'#42A5F5');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,w,h*0.55);
+  // Mountains
+  ctx.fillStyle='#37474F';
+  [[0.15,0.55,0.22],[0.5,0.48,0.25],[0.82,0.55,0.2]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.moveTo(w*(x-r),h*y); ctx.lineTo(w*x,h*(y-0.25)); ctx.lineTo(w*(x+r),h*y); ctx.fill();
+  });
+  // Snow caps
+  ctx.fillStyle='#fff';
+  [[0.15,0.32,0.07],[0.5,0.25,0.08],[0.82,0.32,0.07]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.moveTo(w*x,h*(y-0.08)); ctx.lineTo(w*(x-r),h*y); ctx.lineTo(w*(x+r),h*y); ctx.fill();
+  });
+  // Ground / grass
+  ctx.fillStyle='#388E3C'; ctx.fillRect(0,h*0.55,w,h*0.08);
+  ctx.fillStyle='#795548'; ctx.fillRect(0,h*0.63,w,h*0.37);
+  // Railroad ties
+  ctx.fillStyle='#5D4037';
+  for(let i=0;i<8;i++) ctx.fillRect(w*i*0.14,h*0.66,w*0.09,h*0.025);
+  // Rails
+  ctx.fillStyle='#9E9E9E';
+  ctx.fillRect(0,h*0.65,w,h*0.012);
+  ctx.fillRect(0,h*0.675,w,h*0.012);
+  // Locomotive body
+  ctx.fillStyle='#C62828';
+  ctx.beginPath(); ctx.roundRect(w*0.08,h*0.5,w*0.38,h*0.17,6); ctx.fill();
+  // Cab
+  ctx.fillStyle='#B71C1C';
+  ctx.beginPath(); ctx.roundRect(w*0.35,h*0.43,w*0.13,h*0.24,4); ctx.fill();
+  // Boiler
+  ctx.fillStyle='#D32F2F';
+  ctx.beginPath(); ctx.ellipse(w*0.19,h*0.555,w*0.12,h*0.06,0,0,Math.PI*2); ctx.fill();
+  // Smokestack
+  ctx.fillStyle='#4E342E';
+  ctx.beginPath(); ctx.roundRect(w*0.13,h*0.38,w*0.05,h*0.13,3); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(w*0.11,h*0.37,w*0.09,h*0.025,2); ctx.fill();
+  // Smoke puffs
+  ctx.fillStyle='rgba(220,220,220,0.8)';
+  [[0.16,0.3,0.04],[0.2,0.22,0.05],[0.14,0.16,0.035]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*r,0,Math.PI*2); ctx.fill();
+  });
+  // Windows (cab)
+  ctx.fillStyle='#FFE082';
+  [[0.37,0.47],[0.43,0.47]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.roundRect(w*x,h*y,w*0.05,h*0.05,2); ctx.fill();
+  });
+  // Wheels
+  ctx.fillStyle='#212121';
+  [[0.12,0.66],[0.21,0.66],[0.3,0.66],[0.41,0.66]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.04,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#757575'; ctx.beginPath(); ctx.arc(w*x,h*y,w*0.02,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#212121';
+  });
+  // Cars
+  [[0.52,0.51,'#1565C0'],[0.72,0.51,'#2E7D32']].forEach(([cx,cy,color])=>{
+    ctx.fillStyle=color; ctx.beginPath(); ctx.roundRect(w*cx,h*cy,w*0.22,h*0.15,4); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.6)';
+    [[cx+0.03,cy+0.03],[cx+0.1,cy+0.03],[cx+0.16,cy+0.03]].forEach(([x,y])=>{
+      ctx.beginPath(); ctx.roundRect(w*x,h*y,w*0.05,h*0.045,2); ctx.fill();
+    });
+    ctx.fillStyle='#212121';
+    [[cx+0.04,0.66],[cx+0.17,0.66]].forEach(([x,y])=>{
+      ctx.beginPath(); ctx.arc(w*x,h*y,w*0.035,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#616161'; ctx.beginPath(); ctx.arc(w*x,h*y,w*0.018,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#212121';
+    });
+  });
+  // Connector links
+  ctx.strokeStyle='#555'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(w*0.46,h*0.585); ctx.lineTo(w*0.52,h*0.585); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w*0.72-0.01*w,h*0.585); ctx.lineTo(w*0.73,h*0.585); ctx.stroke();
+}
+
+function drawVolcano(ctx, w, h) {
+  // Night sky
+  const sky = ctx.createLinearGradient(0,0,0,h*0.65);
+  sky.addColorStop(0,'#0a0a2e'); sky.addColorStop(1,'#1a1a4e');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,w,h*0.65);
+  // Stars
+  ctx.fillStyle='#fff';
+  const rng=s=>{let x=Math.sin(s)*10000;return x-Math.floor(x);};
+  for(let i=0;i<35;i++){ctx.beginPath();ctx.arc(rng(i*7)*w,rng(i*13)*h*0.6,rng(i*3)*1.5+0.5,0,Math.PI*2);ctx.fill();}
+  // Moon
+  ctx.fillStyle='#FFF9C4';
+  ctx.beginPath(); ctx.arc(w*0.82,h*0.1,w*0.055,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#1a1a4e'; ctx.beginPath(); ctx.arc(w*0.87,h*0.09,w*0.045,0,Math.PI*2); ctx.fill();
+  // Lava glow on clouds
+  ctx.fillStyle='rgba(255,80,0,0.2)';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.25,w*0.25,h*0.12,0,0,Math.PI*2); ctx.fill();
+  // Smoke clouds
+  ctx.fillStyle='rgba(80,80,80,0.8)';
+  [[0.4,0.18,0.08],[0.55,0.14,0.07],[0.62,0.2,0.06]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*r,0,Math.PI*2); ctx.fill();
+  });
+  // Ground
+  ctx.fillStyle='#3E2723'; ctx.fillRect(0,h*0.65,w,h*0.35);
+  // Lava flows on ground
+  ctx.fillStyle='rgba(255,100,0,0.4)';
+  [[0.35,0.8,0.15,0.04],[0.6,0.85,0.12,0.03]].forEach(([x,y,rw,rh])=>{
+    ctx.beginPath(); ctx.ellipse(w*x,h*y,w*rw,h*rh,0,0,Math.PI*2); ctx.fill();
+  });
+  // Volcano body
+  ctx.fillStyle='#4E342E';
+  ctx.beginPath();
+  ctx.moveTo(0,h*0.82); ctx.lineTo(w*0.3,h*0.4); ctx.lineTo(w*0.5,h*0.3); ctx.lineTo(w*0.7,h*0.4); ctx.lineTo(w,h*0.82);
+  ctx.closePath(); ctx.fill();
+  // Volcano dark side
+  ctx.fillStyle='#3E2723';
+  ctx.beginPath();
+  ctx.moveTo(w*0.5,h*0.3); ctx.lineTo(w*0.7,h*0.4); ctx.lineTo(w,h*0.82); ctx.lineTo(w*0.65,h*0.82);
+  ctx.closePath(); ctx.fill();
+  // Crater rim
+  ctx.fillStyle='#6D4C41';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.3,w*0.12,h*0.04,0,0,Math.PI*2); ctx.fill();
+  // Lava in crater
+  ctx.fillStyle='#FF6D00';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.3,w*0.08,h*0.025,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#FF3D00';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.3,w*0.04,h*0.012,0,0,Math.PI*2); ctx.fill();
+  // Lava eruption
+  ctx.fillStyle='#FF6D00';
+  [[0.47,0.12,5],[0.5,0.08,8],[0.53,0.14,4],[0.44,0.17,5],[0.56,0.16,4]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,r,0,Math.PI*2); ctx.fill();
+  });
+  ctx.fillStyle='#FF3D00';
+  [[0.5,0.1,4],[0.48,0.14,3]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,r,0,Math.PI*2); ctx.fill();
+  });
+  // Lava stream
+  const lava=ctx.createLinearGradient(0,h*0.3,0,h*0.65);
+  lava.addColorStop(0,'#FF6D00'); lava.addColorStop(1,'#BF360C');
+  ctx.fillStyle=lava;
+  ctx.beginPath();
+  ctx.moveTo(w*0.45,h*0.32); ctx.lineTo(w*0.35,h*0.65); ctx.lineTo(w*0.45,h*0.65); ctx.lineTo(w*0.52,h*0.32);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawBalloon(ctx, w, h) {
+  // Sky
+  const sky = ctx.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,'#1A237E'); sky.addColorStop(0.5,'#283593'); sky.addColorStop(1,'#3F51B5');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,w,h);
+  // Stars
+  ctx.fillStyle='rgba(255,255,255,0.7)';
+  const rng=s=>{let x=Math.sin(s)*10000;return x-Math.floor(x);};
+  for(let i=0;i<25;i++){ctx.beginPath();ctx.arc(rng(i*7)*w,rng(i*11)*h*0.4,rng(i*3)+0.5,0,Math.PI*2);ctx.fill();}
+  // Moon
+  ctx.fillStyle='#FFF9C4';
+  ctx.beginPath(); ctx.arc(w*0.85,h*0.1,w*0.06,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#283593'; ctx.beginPath(); ctx.arc(w*0.9,h*0.09,w*0.05,0,Math.PI*2); ctx.fill();
+  // Clouds
+  ctx.fillStyle='rgba(255,255,255,0.15)';
+  [[0.15,0.55,0.12],[0.78,0.48,0.1]].forEach(([cx,cy,r])=>{
+    [-0.08,0,0.08].forEach(dx=>{ctx.beginPath();ctx.arc(w*(cx+dx),h*cy,w*r,0,Math.PI*2);ctx.fill();});
+  });
+  // Balloon envelope (4 colored panels)
+  const panels=['#E94560','#FFD700','#4FC3F7','#A5D6A7'];
+  for(let p=0;p<4;p++){
+    ctx.fillStyle=panels[p];
+    ctx.save(); ctx.beginPath();
+    ctx.arc(w*0.5,h*0.38,w*0.28,0,Math.PI*2); ctx.clip();
+    ctx.beginPath();
+    ctx.moveTo(w*0.5,h*0.1);
+    ctx.lineTo(w*0.5+Math.cos((p/4)*Math.PI*2)*w*0.35, h*0.38+Math.sin((p/4)*Math.PI*2)*h*0.3);
+    ctx.lineTo(w*0.5+Math.cos(((p+1)/4)*Math.PI*2)*w*0.35, h*0.38+Math.sin(((p+1)/4)*Math.PI*2)*h*0.3);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // Balloon outline/shading
+  ctx.strokeStyle='rgba(0,0,0,0.2)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.38,w*0.28,0,Math.PI*2); ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,0.15)';
+  ctx.beginPath(); ctx.ellipse(w*0.42,h*0.28,w*0.07,w*0.05,-0.5,0,Math.PI*2); ctx.fill();
+  // Ropes
+  ctx.strokeStyle='#795548'; ctx.lineWidth=1.5;
+  [[0.38,0.65,0.42,0.7],[0.62,0.65,0.58,0.7],[0.44,0.66,0.48,0.71],[0.56,0.66,0.52,0.71]].forEach(([x1,y1,x2,y2])=>{
+    ctx.beginPath(); ctx.moveTo(w*x1,h*y1); ctx.lineTo(w*x2,h*y2); ctx.stroke();
+  });
+  // Basket
+  ctx.fillStyle='#8D6E63';
+  ctx.beginPath(); ctx.roundRect(w*0.4,h*0.7,w*0.2,h*0.1,4); ctx.fill();
+  ctx.strokeStyle='#5D4037'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(w*0.5,h*0.7); ctx.lineTo(w*0.5,h*0.8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w*0.4,h*0.75); ctx.lineTo(w*0.6,h*0.75); ctx.stroke();
+  // Passengers (stick figures)
+  ctx.fillStyle='#FFA726';
+  ctx.beginPath(); ctx.arc(w*0.46,h*0.68,w*0.025,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(w*0.54,h*0.68,w*0.025,0,Math.PI*2); ctx.fill();
+  // Flame
+  ctx.fillStyle='#FF6D00';
+  ctx.beginPath(); ctx.moveTo(w*0.5,h*0.66); ctx.lineTo(w*0.46,h*0.7); ctx.lineTo(w*0.54,h*0.7); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#FFD700'; ctx.beginPath(); ctx.moveTo(w*0.5,h*0.665); ctx.lineTo(w*0.48,h*0.69); ctx.lineTo(w*0.52,h*0.69); ctx.closePath(); ctx.fill();
+  // Birds
+  ctx.strokeStyle='#fff'; ctx.lineWidth=1.5;
+  [[0.2,0.25],[0.3,0.32],[0.7,0.28]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,5,Math.PI,0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(w*x+10,h*y,5,Math.PI,0); ctx.stroke();
+  });
+}
+
+function drawOwl(ctx, w, h) {
+  // Night forest background
+  ctx.fillStyle='#0d1b2a'; ctx.fillRect(0,0,w,h);
+  // Stars
+  ctx.fillStyle='#fff';
+  const rng=s=>{let x=Math.sin(s)*10000;return x-Math.floor(x);};
+  for(let i=0;i<30;i++){const sz=rng(i*5)*1.5+0.5; ctx.beginPath();ctx.arc(rng(i*7)*w,rng(i*11)*h*0.7,sz,0,Math.PI*2);ctx.fill();}
+  // Moon
+  ctx.fillStyle='#FFF9C4';
+  ctx.beginPath(); ctx.arc(w*0.8,h*0.15,w*0.08,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#0d1b2a'; ctx.beginPath(); ctx.arc(w*0.87,h*0.13,w*0.065,0,Math.PI*2); ctx.fill();
+  // Trees (background)
+  ctx.fillStyle='#1B2838';
+  [[0.05,0.65,0.06],[0.18,0.58,0.07],[0.78,0.6,0.07],[0.93,0.65,0.06]].forEach(([x,y,r])=>{
+    for(let layer=0;layer<3;layer++){
+      const ly=y-layer*0.09, lw=r*(1-layer*0.2);
+      ctx.beginPath(); ctx.moveTo(w*(x-lw),h*ly); ctx.lineTo(w*x,h*(ly-0.12)); ctx.lineTo(w*(x+lw),h*ly); ctx.fill();
+    }
+    ctx.fillRect(w*x-w*0.015,h*y,w*0.03,h*0.2);
+  });
+  // Branch
+  ctx.fillStyle='#5D4037';
+  ctx.beginPath(); ctx.roundRect(w*0.08,h*0.55,w*0.84,h*0.045,4); ctx.fill();
+  // Bark texture
+  ctx.strokeStyle='#4E342E'; ctx.lineWidth=1;
+  for(let i=0;i<6;i++){ctx.beginPath();ctx.moveTo(w*(0.1+i*0.14),h*0.555);ctx.lineTo(w*(0.1+i*0.14),h*0.595);ctx.stroke();}
+  // Owl body
+  ctx.fillStyle='#8D6E63';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.7,w*0.14,h*0.2,0,0,Math.PI*2); ctx.fill();
+  // Belly
+  ctx.fillStyle='#D7CCC8';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.74,w*0.08,h*0.14,0,0,Math.PI*2); ctx.fill();
+  // Belly feather marks
+  ctx.strokeStyle='#BCAAA4'; ctx.lineWidth=1.2;
+  for(let row=0;row<4;row++){for(let col=-1;col<=1;col++){
+    const x=0.5+col*0.05, y=0.65+row*0.055;
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.025,Math.PI*0.1,Math.PI*0.9); ctx.stroke();
+  }}
+  // Head
+  ctx.fillStyle='#795548';
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.47,w*0.14,0,Math.PI*2); ctx.fill();
+  // Ear tufts
+  ctx.fillStyle='#6D4C41';
+  [[0.43,0.34],[0.57,0.34]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.moveTo(w*x,h*y); ctx.lineTo(w*(x-0.02),h*(y-0.06)); ctx.lineTo(w*(x+0.02),h*(y-0.06)); ctx.closePath(); ctx.fill();
+  });
+  // Eye rings
+  ctx.fillStyle='#FFF9C4';
+  [[0.44,0.46],[0.56,0.46]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.055,0,Math.PI*2); ctx.fill();
+  });
+  // Irises
+  ctx.fillStyle='#FF8F00';
+  [[0.44,0.46],[0.56,0.46]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.038,0,Math.PI*2); ctx.fill();
+  });
+  // Pupils
+  ctx.fillStyle='#111';
+  [[0.445,0.462],[0.565,0.462]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.022,0,Math.PI*2); ctx.fill();
+  });
+  // Reflections in eyes
+  ctx.fillStyle='#fff';
+  [[0.435,0.452],[0.555,0.452]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.007,0,Math.PI*2); ctx.fill();
+  });
+  // Beak
+  ctx.fillStyle='#F9A825';
+  ctx.beginPath(); ctx.moveTo(w*0.5,h*0.49); ctx.lineTo(w*0.46,h*0.52); ctx.lineTo(w*0.54,h*0.52); ctx.closePath(); ctx.fill();
+  // Wings
+  ctx.fillStyle='#6D4C41';
+  [[0.35,0.62,-0.25],[0.65,0.62,0.25]].forEach(([x,y,rot])=>{
+    ctx.save(); ctx.translate(w*x,h*y); ctx.rotate(rot);
+    ctx.beginPath(); ctx.ellipse(0,0,w*0.09,h*0.18,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+  // Feet/talons
+  ctx.strokeStyle='#F9A825'; ctx.lineWidth=3; ctx.lineCap='round';
+  [[-0.07,0],[0,0],[0.07,0]].forEach(([dx])=>{
+    ctx.beginPath(); ctx.moveTo(w*(0.44+dx),h*0.9); ctx.lineTo(w*(0.44+dx),h*0.95); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w*(0.56+dx),h*0.9); ctx.lineTo(w*(0.56+dx),h*0.95); ctx.stroke();
+  });
+}
+
+function drawUnderwater(ctx, w, h) {
+  // Water gradient
+  const water=ctx.createLinearGradient(0,0,0,h);
+  water.addColorStop(0,'#0277BD'); water.addColorStop(1,'#01579B');
+  ctx.fillStyle=water; ctx.fillRect(0,0,w,h);
+  // Light rays
+  ctx.fillStyle='rgba(255,255,255,0.06)';
+  for(let i=0;i<5;i++){
+    ctx.beginPath();
+    ctx.moveTo(w*(0.1+i*0.18),0);
+    ctx.lineTo(w*(0.05+i*0.2),h);
+    ctx.lineTo(w*(0.15+i*0.2),h);
+    ctx.lineTo(w*(0.2+i*0.18),0);
+    ctx.closePath(); ctx.fill();
+  }
+  // Sandy bottom
+  ctx.fillStyle='#F4A460'; ctx.fillRect(0,h*0.82,w,h*0.18);
+  // Rocks
+  ctx.fillStyle='#78909C';
+  [[0.1,0.84,0.06],[0.88,0.86,0.05],[0.5,0.85,0.04]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.ellipse(w*x,h*y,w*r*1.5,h*r,0,0,Math.PI*2); ctx.fill();
+  });
+  // Coral
+  const corals=[['#E91E63',0.18,0.82],['#FF5722',0.72,0.8],['#9C27B0',0.85,0.82],['#FF9800',0.08,0.8]];
+  corals.forEach(([color,x,y])=>{
+    ctx.fillStyle=color;
+    for(let b=0;b<4;b++){
+      const bx=w*x+Math.sin(b*1.3)*15, by=h*y-b*15;
+      ctx.beginPath(); ctx.arc(bx,by,5+b*2,0,Math.PI*2); ctx.fill();
+    }
+  });
+  // Seaweed
+  ctx.strokeStyle='#2E7D32'; ctx.lineWidth=4; ctx.lineCap='round';
+  [[0.35,0.82],[0.55,0.8],[0.65,0.82]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.moveTo(w*x,h);
+    ctx.bezierCurveTo(w*(x-0.05),h*0.9, w*(x+0.05),h*0.8, w*x,h*y);
+    ctx.stroke();
+  });
+  // Bubbles
+  ctx.strokeStyle='rgba(255,255,255,0.5)'; ctx.lineWidth=1.5;
+  [[0.22,0.35,8],[0.4,0.25,5],[0.68,0.4,7],[0.78,0.2,6]].forEach(([x,y,r])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,r,0,Math.PI*2); ctx.stroke();
+  });
+  // Octopus body
+  ctx.fillStyle='#CE93D8';
+  ctx.beginPath(); ctx.ellipse(w*0.5,h*0.48,w*0.12,h*0.1,0,0,Math.PI*2); ctx.fill();
+  // Tentacles
+  ctx.strokeStyle='#BA68C8'; ctx.lineWidth=6; ctx.lineCap='round';
+  for(let t=0;t<8;t++){
+    const a=(t/8)*Math.PI+Math.PI*0.1;
+    ctx.beginPath();
+    ctx.moveTo(w*0.5+Math.cos(a)*w*0.1, h*0.55+Math.sin(a)*h*0.06);
+    ctx.bezierCurveTo(
+      w*0.5+Math.cos(a)*w*0.18+Math.sin(a)*w*0.08,
+      h*0.55+Math.sin(a)*h*0.14-Math.cos(a)*h*0.06,
+      w*0.5+Math.cos(a)*w*0.22-Math.sin(a)*w*0.05,
+      h*0.55+Math.sin(a)*h*0.22+Math.cos(a)*h*0.04,
+      w*0.5+Math.cos(a)*w*0.24, h*0.55+Math.sin(a)*h*0.28
+    );
+    ctx.stroke();
+  }
+  // Eyes
+  ctx.fillStyle='#fff';
+  [[0.44,0.44],[0.56,0.44]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.03,0,Math.PI*2); ctx.fill();
+  });
+  ctx.fillStyle='#4A148C';
+  [[0.445,0.442],[0.565,0.442]].forEach(([x,y])=>{
+    ctx.beginPath(); ctx.arc(w*x,h*y,w*0.016,0,Math.PI*2); ctx.fill();
+  });
+  // Smile
+  ctx.strokeStyle='#9C27B0'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(w*0.5,h*0.49,w*0.04,0.2,Math.PI-0.2); ctx.stroke();
+  // Small fish
+  [[0.2,0.35,'#FFD700'],[0.75,0.55,'#FF6B35'],[0.3,0.65,'#4FC3F7']].forEach(([x,y,color])=>{
+    ctx.fillStyle=color;
+    ctx.beginPath(); ctx.ellipse(w*x,h*y,w*0.04,h*0.025,0,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(w*(x-0.04),h*y); ctx.lineTo(w*(x-0.07),h*(y-0.02)); ctx.lineTo(w*(x-0.07),h*(y+0.02)); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(w*(x+0.025),h*(y-0.005),2,0,Math.PI*2); ctx.fill();
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  K-MEANS COLOR QUANTIZATION
+// ═══════════════════════════════════════════════════════
+function kMeans(pixels, k, iterations = 12) {
+  // pixels: Float32Array of [r,g,b, r,g,b, ...]
+  const n = pixels.length / 3;
+  if (n === 0) return [];
+
+  // Init centers from random pixels
+  const centers = [];
+  const used = new Set();
+  while (centers.length < k) {
+    const idx = Math.floor(Math.random() * n);
+    if (!used.has(idx)) {
+      used.add(idx);
+      centers.push([pixels[idx * 3], pixels[idx * 3 + 1], pixels[idx * 3 + 2]]);
+    }
+    if (used.size === n) break;
+  }
+  while (centers.length < k) centers.push([...centers[0]]);
+
+  const assignments = new Int32Array(n);
+  for (let iter = 0; iter < iterations; iter++) {
+    // Assign
+    for (let i = 0; i < n; i++) {
+      let best = 0, bestDist = Infinity;
+      const r = pixels[i * 3], g = pixels[i * 3 + 1], b = pixels[i * 3 + 2];
+      for (let c = 0; c < centers.length; c++) {
+        const dr = r - centers[c][0], dg = g - centers[c][1], db = b - centers[c][2];
+        const d = dr * dr + dg * dg + db * db;
+        if (d < bestDist) { bestDist = d; best = c; }
+      }
+      assignments[i] = best;
+    }
+    // Update centers
+    const sums = Array.from({ length: k }, () => [0, 0, 0]);
+    const counts = new Int32Array(k);
+    for (let i = 0; i < n; i++) {
+      const c = assignments[i];
+      sums[c][0] += pixels[i * 3];
+      sums[c][1] += pixels[i * 3 + 1];
+      sums[c][2] += pixels[i * 3 + 2];
+      counts[c]++;
+    }
+    for (let c = 0; c < k; c++) {
+      if (counts[c] > 0) {
+        centers[c][0] = sums[c][0] / counts[c];
+        centers[c][1] = sums[c][1] / counts[c];
+        centers[c][2] = sums[c][2] / counts[c];
+      }
+    }
+  }
+  return { centers, assignments };
+}
+
+// ═══════════════════════════════════════════════════════
+//  IMAGE → GRID
+// ═══════════════════════════════════════════════════════
+function imageToGrid(imgCanvas, gridSize, numColors) {
+  // Sample imgCanvas at gridSize x gridSize
+  const offscreen = document.createElement('canvas');
+  offscreen.width = gridSize;
+  offscreen.height = gridSize;
+  const oc = offscreen.getContext('2d');
+  oc.drawImage(imgCanvas, 0, 0, gridSize, gridSize);
+  const raw = oc.getImageData(0, 0, gridSize, gridSize).data;
+
+  const n = gridSize * gridSize;
+  const pixels = new Float32Array(n * 3);
+  // Filter out near-transparent pixels (use white for them)
+  const alphaThreshold = 200;
+  for (let i = 0; i < n; i++) {
+    const a = raw[i * 4 + 3];
+    if (a < alphaThreshold) {
+      pixels[i * 3] = 255; pixels[i * 3 + 1] = 255; pixels[i * 3 + 2] = 255;
+    } else {
+      pixels[i * 3] = raw[i * 4];
+      pixels[i * 3 + 1] = raw[i * 4 + 1];
+      pixels[i * 3 + 2] = raw[i * 4 + 2];
+    }
+  }
+
+  const { centers, assignments } = kMeans(pixels, numColors);
+
+  // Sort centers by luminance for stable numbering
+  const lum = c => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  const order = centers.map((c, i) => i).sort((a, b) => lum(centers[a]) - lum(centers[b]));
+  const remap = new Int32Array(numColors);
+  order.forEach((orig, newIdx) => remap[orig] = newIdx);
+
+  const grid = new Int32Array(n);
+  for (let i = 0; i < n; i++) grid[i] = remap[assignments[i]];
+
+  const palette = order.map(i => {
+    const [r, g, b] = centers[i];
+    return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
+  });
+
+  return { grid, palette, gridSize };
+}
+
+// ═══════════════════════════════════════════════════════
+//  VORONOI TESSELLATION
+// ═══════════════════════════════════════════════════════
+// SLIC superpixel segmentation — respects natural color boundaries by combining
+// spatial distance with color distance in each seed's local search window.
+function imageToSLIC(imgCanvas, numSeeds, numColors) {
+  const W = 200, H = 200;
+  const off = document.createElement('canvas');
+  off.width = W; off.height = H;
+  const oc = off.getContext('2d');
+  oc.drawImage(imgCanvas, 0, 0, W, H);
+  const raw = oc.getImageData(0, 0, W, H).data;
+
+  // Grid step and compactness (lower m = more boundary-adherent)
+  const S = Math.sqrt(W * H / numSeeds);
+  const m = 30;
+  const invS2 = 1 / (S * S), invM2 = 1 / (m * m);
+
+  // Initialize seeds on a regular grid; perturb each to the lowest-gradient
+  // pixel in its 3×3 neighbourhood so seeds never land on edges.
+  const seeds = []; // [cx, cy, r, g, b]
+  for (let gy = S / 2; gy < H; gy += S) {
+    for (let gx = S / 2; gx < W; gx += S) {
+      let bx = Math.min(W-2, Math.max(1, Math.round(gx)));
+      let by = Math.min(H-2, Math.max(1, Math.round(gy)));
+      let minGrad = Infinity;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = Math.min(W-2, Math.max(1, bx+dx));
+          const py = Math.min(H-2, Math.max(1, by+dy));
+          const i = py*W+px;
+          const grad =
+            Math.abs(raw[(i+1)*4]   - raw[(i-1)*4])   +
+            Math.abs(raw[(i+1)*4+1] - raw[(i-1)*4+1]) +
+            Math.abs(raw[(i+1)*4+2] - raw[(i-1)*4+2]) +
+            Math.abs(raw[(i+W)*4]   - raw[(i-W)*4])   +
+            Math.abs(raw[(i+W)*4+1] - raw[(i-W)*4+1]) +
+            Math.abs(raw[(i+W)*4+2] - raw[(i-W)*4+2]);
+          if (grad < minGrad) { minGrad = grad; bx = px; by = py; }
+        }
+      }
+      const si = by*W+bx;
+      seeds.push([bx, by, raw[si*4], raw[si*4+1], raw[si*4+2]]);
+    }
+  }
+  const K = seeds.length;
+  const labels = new Int32Array(W * H);
+  const dists  = new Float32Array(W * H);
+
+  // Iterate: assign each pixel to the nearest seed within its 2S×2S window,
+  // then re-center every seed on its assigned pixels.
+  for (let iter = 0; iter < 10; iter++) {
+    dists.fill(Infinity);
+    for (let k = 0; k < K; k++) {
+      const [cx, cy, cr, cg, cb] = seeds[k];
+      const x0 = Math.max(0, Math.floor(cx-S)), x1 = Math.min(W-1, Math.ceil(cx+S));
+      const y0 = Math.max(0, Math.floor(cy-S)), y1 = Math.min(H-1, Math.ceil(cy+S));
+      for (let py = y0; py <= y1; py++) {
+        for (let px = x0; px <= x1; px++) {
+          const i = py*W+px;
+          const dr = raw[i*4]-cr, dg = raw[i*4+1]-cg, db = raw[i*4+2]-cb;
+          const D = (dr*dr + dg*dg + db*db)*invM2 + ((px-cx)*(px-cx)+(py-cy)*(py-cy))*invS2;
+          if (D < dists[i]) { dists[i] = D; labels[i] = k; }
+        }
+      }
+    }
+    const sX=new Float32Array(K), sY=new Float32Array(K);
+    const sR=new Float32Array(K), sG=new Float32Array(K), sB=new Float32Array(K);
+    const cnt=new Int32Array(K);
+    for (let py=0; py<H; py++) for (let px=0; px<W; px++) {
+      const i=py*W+px, k=labels[i];
+      sX[k]+=px; sY[k]+=py; sR[k]+=raw[i*4]; sG[k]+=raw[i*4+1]; sB[k]+=raw[i*4+2]; cnt[k]++;
+    }
+    for (let k=0; k<K; k++) if (cnt[k]>0)
+      seeds[k]=[sX[k]/cnt[k], sY[k]/cnt[k], sR[k]/cnt[k], sG[k]/cnt[k], sB[k]/cnt[k]];
+  }
+
+  // Connectivity enforcement: BFS flood-fill to find connected components per
+  // SLIC label, then absorb tiny orphan fragments into their largest neighbour.
+  const compOf  = new Int32Array(W*H).fill(-1);
+  const compInfo = []; // {size, pixels[]}
+  const bfsQ    = new Int32Array(W*H);
+  for (let start=0; start<W*H; start++) {
+    if (compOf[start] !== -1) continue;
+    const sl = labels[start];
+    const c  = compInfo.length;
+    compInfo.push({ size: 0, pixels: [] });
+    let qs=0, qe=0;
+    bfsQ[qe++]=start; compOf[start]=c;
+    while (qs < qe) {
+      const i=bfsQ[qs++]; compInfo[c].size++; compInfo[c].pixels.push(i);
+      const px=i%W, py=(i/W)|0;
+      if (px>0   && compOf[i-1]===-1 && labels[i-1]===sl) { compOf[i-1]=c; bfsQ[qe++]=i-1; }
+      if (px<W-1 && compOf[i+1]===-1 && labels[i+1]===sl) { compOf[i+1]=c; bfsQ[qe++]=i+1; }
+      if (py>0   && compOf[i-W]===-1 && labels[i-W]===sl) { compOf[i-W]=c; bfsQ[qe++]=i-W; }
+      if (py<H-1 && compOf[i+W]===-1 && labels[i+W]===sl) { compOf[i+W]=c; bfsQ[qe++]=i+W; }
+    }
+  }
+  const minSz = Math.max(4, (W*H/K) * 0.2);
+  for (let c=0; c<compInfo.length; c++) {
+    if (compInfo[c].size >= minSz || compInfo[c].size === 0) continue;
+    const freq = new Map();
+    for (const i of compInfo[c].pixels) {
+      const px=i%W, py=(i/W)|0;
+      for (const ni of [px>0?i-1:-1, px<W-1?i+1:-1, py>0?i-W:-1, py<H-1?i+W:-1]) {
+        if (ni>=0 && compOf[ni]!==c) {
+          const nc=compOf[ni];
+          if (compInfo[nc].size>=minSz) freq.set(nc, (freq.get(nc)||0)+1);
+        }
+      }
+    }
+    if (!freq.size) continue;
+    const best=[...freq.entries()].sort((a,b)=>b[1]-a[1])[0][0];
+    for (const i of compInfo[c].pixels) compOf[i]=best;
+    compInfo[best].pixels.push(...compInfo[c].pixels);
+    compInfo[best].size += compInfo[c].size;
+    compInfo[c].size=0; compInfo[c].pixels=[];
+  }
+
+  // Build contiguous cell indices from surviving components
+  const active = compInfo.filter(c => c.size > 0);
+  const numCells = active.length;
+  const cellOf        = new Int32Array(W*H);
+  const cellPixelCount= new Int32Array(numCells);
+  const sumX=new Float32Array(numCells), sumY=new Float32Array(numCells);
+  const sumR=new Float32Array(numCells), sumG=new Float32Array(numCells), sumB=new Float32Array(numCells);
+
+  active.forEach((c, ci) => {
+    cellPixelCount[ci] = c.size;
+    for (const i of c.pixels) {
+      cellOf[i] = ci;
+      const px=i%W, py=(i/W)|0;
+      sumX[ci]+=px; sumY[ci]+=py;
+      sumR[ci]+=raw[i*4]; sumG[ci]+=raw[i*4+1]; sumB[ci]+=raw[i*4+2];
+    }
+  });
+
+  const cellColors = new Float32Array(numCells*3);
+  const centroids  = [];
+  for (let ci=0; ci<numCells; ci++) {
+    const n=cellPixelCount[ci];
+    cellColors[ci*3]=sumR[ci]/n; cellColors[ci*3+1]=sumG[ci]/n; cellColors[ci*3+2]=sumB[ci]/n;
+    centroids.push([sumX[ci]/n, sumY[ci]/n]);
+  }
+
+  // K-means on cell colours → final palette
+  const { centers, assignments } = kMeans(cellColors, numColors);
+  const lum = c => 0.299*c[0] + 0.587*c[1] + 0.114*c[2];
+  const order = centers.map((_,i)=>i).sort((a,b)=>lum(centers[a])-lum(centers[b]));
+  const lumRemap = new Int32Array(numColors);
+  order.forEach((orig, newIdx) => lumRemap[orig] = newIdx);
+
+  const grid = new Int32Array(numCells);
+  for (let ci=0; ci<numCells; ci++) grid[ci] = lumRemap[assignments[ci]];
+
+  const palette = order.map(i => {
+    const [r,g,b] = centers[i];
+    return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
+  });
+
+  return { grid, palette, numCells, cellOf, centroids, cellPixelCount, voronoiW: W, voronoiH: H };
+}
+
+// ═══════════════════════════════════════════════════════
+//  TRIANGULAR GRID
+// ═══════════════════════════════════════════════════════
+function imageToTriangles(srcCanvas, numCellsTarget, numColors) {
+  const W = 200, H = 200;
+  const tmp = document.createElement('canvas');
+  tmp.width = W; tmp.height = H;
+  const tCtx = tmp.getContext('2d');
+  tCtx.drawImage(srcCanvas, 0, 0, W, H);
+  const imgData = tCtx.getImageData(0, 0, W, H).data;
+
+  // s = side length, h = row height
+  // Area per pair (▲+▽) = s^2*sqrt(3)/2, so numCells ≈ 4*W*H/(s^2*sqrt(3))
+  const s = Math.max(6, Math.sqrt(4 * W * H / (numCellsTarget * Math.sqrt(3))));
+  const h = s * Math.sqrt(3) / 2;
+
+  const tris = [];  // {x0,y0,x1,y1,x2,y2,cx,cy}
+
+  function addTri(x0, y0, x1, y1, x2, y2) {
+    const minX = Math.min(x0,x1,x2), maxX = Math.max(x0,x1,x2);
+    const minY = Math.min(y0,y1,y2), maxY = Math.max(y0,y1,y2);
+    if (maxX < 0 || minX > W || maxY < 0 || minY > H) return;
+    tris.push({x0,y0,x1,y1,x2,y2, cx:(x0+x1+x2)/3, cy:(y0+y1+y2)/3});
+  }
+
+  const numRows = Math.ceil(H / h) + 1;
+  const numCols = Math.ceil(W / s) + 2;
+  for (let r = 0; r < numRows; r++) {
+    const yt = r * h, yb = (r + 1) * h;
+    for (let k = -1; k < numCols; k++) {
+      // ▲ apex-up: apex at ((2k+1)*s/2, yt), base at yb
+      const xa = (2*k+1) * s/2;
+      addTri(xa, yt, k*s, yb, (k+1)*s, yb);
+      // ▽ apex-down: base at yt, apex at yb
+      addTri((2*k+1)*s/2, yt, (2*k+3)*s/2, yt, (k+1)*s, yb);
+    }
+  }
+
+  const numCells = tris.length;
+
+  function ptInTri(px, py, x0, y0, x1, y1, x2, y2) {
+    const d1 = (px-x1)*(y0-y1) - (x0-x1)*(py-y1);
+    const d2 = (px-x2)*(y1-y2) - (x1-x2)*(py-y2);
+    const d3 = (px-x0)*(y2-y0) - (x2-x0)*(py-y0);
+    return !((d1<0||d2<0||d3<0) && (d1>0||d2>0||d3>0));
+  }
+
+  const cellOf = new Int32Array(W * H);
+  for (let tid = 0; tid < numCells; tid++) {
+    const {x0,y0,x1,y1,x2,y2} = tris[tid];
+    const bx0 = Math.max(0, Math.floor(Math.min(x0,x1,x2)));
+    const bx1 = Math.min(W-1, Math.ceil(Math.max(x0,x1,x2)));
+    const by0 = Math.max(0, Math.floor(Math.min(y0,y1,y2)));
+    const by1 = Math.min(H-1, Math.ceil(Math.max(y0,y1,y2)));
+    for (let py = by0; py <= by1; py++)
+      for (let px = bx0; px <= bx1; px++)
+        if (ptInTri(px+.5, py+.5, x0,y0,x1,y1,x2,y2)) cellOf[py*W+px] = tid;
+  }
+
+  const rS=new Float64Array(numCells), gS=new Float64Array(numCells);
+  const bS=new Float64Array(numCells), cnt=new Int32Array(numCells);
+  for (let i = 0; i < W*H; i++) {
+    const t=cellOf[i]; rS[t]+=imgData[i*4]; gS[t]+=imgData[i*4+1]; bS[t]+=imgData[i*4+2]; cnt[t]++;
+  }
+  const cellColors = new Float32Array(numCells*3);
+  for (let t=0;t<numCells;t++) {
+    const c=cnt[t]||1; cellColors[t*3]=rS[t]/c; cellColors[t*3+1]=gS[t]/c; cellColors[t*3+2]=bS[t]/c;
+  }
+
+  const {centers, assignments} = kMeans(cellColors, numColors);
+  const lum = c => 0.299*c[0]+0.587*c[1]+0.114*c[2];
+  const order = centers.map((_,i)=>i).sort((a,b)=>lum(centers[a])-lum(centers[b]));
+  const lumRemap = new Int32Array(numColors);
+  order.forEach((orig,newIdx)=>lumRemap[orig]=newIdx);
+  const grid = new Int32Array(numCells);
+  for (let ci=0;ci<numCells;ci++) grid[ci]=lumRemap[assignments[ci]];
+  const palette = order.map(i=>{const[r,g,b]=centers[i];return`rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;});
+  const centroids = tris.map(t=>[t.cx,t.cy]);
+  return {grid,palette,numCells,cellOf,centroids,cellPixelCount:cnt,voronoiW:W,voronoiH:H};
+}
+
+// ═══════════════════════════════════════════════════════
+//  HEXAGONAL GRID
+// ═══════════════════════════════════════════════════════
+function imageToHexagons(srcCanvas, numCellsTarget, numColors) {
+  const W = 200, H = 200;
+  const tmp = document.createElement('canvas');
+  tmp.width = W; tmp.height = H;
+  const tCtx = tmp.getContext('2d');
+  tCtx.drawImage(srcCanvas, 0, 0, W, H);
+  const imgData = tCtx.getImageData(0, 0, W, H).data;
+
+  // Pointy-top hexagons, circumradius R
+  // Area = 3*sqrt(3)/2*R^2 → R = sqrt(2*W*H/(3*sqrt(3)*numCells))
+  const R = Math.max(4, Math.sqrt(2 * W * H / (3 * Math.sqrt(3) * numCellsTarget)));
+  const hexW = R * Math.sqrt(3);  // center-to-center horizontal
+  const hexH = 1.5 * R;           // center-to-center vertical
+
+  const hexCx = [], hexCy = [];
+  const rowStart = new Map();  // q → {start, p_min}
+
+  const q_min = Math.floor(-R / hexH) - 1;
+  const q_max = Math.ceil((H + R) / hexH) + 1;
+
+  let hIdx = 0;
+  for (let q = q_min; q <= q_max; q++) {
+    const cy = q * hexH;
+    const offset = ((q % 2 + 2) % 2) * hexW / 2;
+    const p_min = Math.floor((-R - offset) / hexW);
+    const p_max = Math.ceil((W + R - offset) / hexW);
+    rowStart.set(q, {start: hIdx, p_min});
+    for (let p = p_min; p <= p_max; p++) {
+      hexCx.push(p * hexW + offset);
+      hexCy.push(cy);
+      hIdx++;
+    }
+  }
+
+  const numCells = hexCx.length;
+
+  function getHexIdx(q, p) {
+    const row = rowStart.get(q);
+    if (!row) return -1;
+    const i = row.start + (p - row.p_min);
+    return (i >= 0 && i < numCells) ? i : -1;
+  }
+
+  // For each pixel, nearest hex center (check 3×3 neighbourhood)
+  const cellOf = new Int32Array(W * H);
+  for (let py = 0; py < H; py++) {
+    const q_est = Math.round(py / hexH);
+    for (let px = 0; px < W; px++) {
+      let best = 0, bestD = Infinity;
+      for (let dq = -1; dq <= 1; dq++) {
+        const q = q_est + dq;
+        const cy = q * hexH;
+        const offset = ((q % 2 + 2) % 2) * hexW / 2;
+        const p_est = Math.round((px - offset) / hexW);
+        for (let dp = -1; dp <= 1; dp++) {
+          const idx = getHexIdx(q, p_est + dp);
+          if (idx < 0) continue;
+          const dx = px - hexCx[idx], dy = py - hexCy[idx];
+          const d = dx*dx + dy*dy;
+          if (d < bestD) { bestD = d; best = idx; }
+        }
+      }
+      cellOf[py*W+px] = best;
+    }
+  }
+
+  const rS=new Float64Array(numCells), gS=new Float64Array(numCells);
+  const bS=new Float64Array(numCells), cnt=new Int32Array(numCells);
+  for (let i=0;i<W*H;i++) {
+    const t=cellOf[i]; rS[t]+=imgData[i*4]; gS[t]+=imgData[i*4+1]; bS[t]+=imgData[i*4+2]; cnt[t]++;
+  }
+  const cellColors = new Float32Array(numCells*3);
+  for (let t=0;t<numCells;t++) {
+    const c=cnt[t]||1; cellColors[t*3]=rS[t]/c; cellColors[t*3+1]=gS[t]/c; cellColors[t*3+2]=bS[t]/c;
+  }
+
+  const {centers, assignments} = kMeans(cellColors, numColors);
+  const lum = c => 0.299*c[0]+0.587*c[1]+0.114*c[2];
+  const order = centers.map((_,i)=>i).sort((a,b)=>lum(centers[a])-lum(centers[b]));
+  const lumRemap = new Int32Array(numColors);
+  order.forEach((orig,newIdx)=>lumRemap[orig]=newIdx);
+  const grid = new Int32Array(numCells);
+  for (let ci=0;ci<numCells;ci++) grid[ci]=lumRemap[assignments[ci]];
+  const palette = order.map(i=>{const[r,g,b]=centers[i];return`rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;});
+  const centroids = hexCx.map((cx,i)=>[cx,hexCy[i]]);
+  return {grid,palette,numCells,cellOf,centroids,cellPixelCount:cnt,voronoiW:W,voronoiH:H};
+}
+
+// ═══════════════════════════════════════════════════════
+//  WEB AUDIO FANFARE
+// ═══════════════════════════════════════════════════════
+function playFanfare() {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const notes = [
+    [523.25, 0, 0.15],   // C5
+    [659.25, 0.15, 0.15], // E5
+    [783.99, 0.3, 0.15],  // G5
+    [1046.5, 0.45, 0.4],  // C6
+    [783.99, 0.6, 0.1],
+    [1046.5, 0.7, 0.5],
+  ];
+  notes.forEach(([freq, start, dur]) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = 'square';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.18, ctx.currentTime + start);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+    osc.start(ctx.currentTime + start);
+    osc.stop(ctx.currentTime + start + dur + 0.05);
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  CONFETTI
+// ═══════════════════════════════════════════════════════
+function launchConfetti() {
+  const canvas = document.getElementById('confetti-canvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  canvas.style.display = 'block';
+  const ctx = canvas.getContext('2d');
+  const pieces = Array.from({ length: 120 }, () => ({
+    x: Math.random() * canvas.width,
+    y: -10 - Math.random() * 200,
+    vx: (Math.random() - 0.5) * 3,
+    vy: 2 + Math.random() * 4,
+    rot: Math.random() * 360,
+    rv: (Math.random() - 0.5) * 8,
+    w: 8 + Math.random() * 10,
+    h: 5 + Math.random() * 6,
+    color: `hsl(${Math.floor(Math.random() * 360)},90%,60%)`,
+  }));
+  let frame;
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let alive = false;
+    pieces.forEach(p => {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.rot += p.rv;
+      if (p.y < canvas.height + 20) alive = true;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot * Math.PI / 180);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    });
+    if (alive) frame = requestAnimationFrame(draw);
+    else canvas.style.display = 'none';
+  }
+  draw();
+}
+
+// ═══════════════════════════════════════════════════════
+//  GAME STATE
+// ═══════════════════════════════════════════════════════
+const state = {
+  grid: null,         // Int32Array of color indices
+  filled: null,       // Int32Array (-1 = unfilled)
+  palette: [],        // ['rgb(...)']
+  gridSize: 25,
+  numColors: 10,
+  selectedColor: 0,
+  hintOn: false,
+  strict: true,
+  showNumbers: true,
+  title: '',
+  // Viewport transform
+  viewX: 0, viewY: 0, viewScale: 1,
+  // Touch tracking
+  lastTouches: null,
+  dragging: false,
+  startX: 0, startY: 0,
+};
+
+// ═══════════════════════════════════════════════════════
+//  SETTINGS
+// ═══════════════════════════════════════════════════════
+const settings = { gridSize: 25, numColors: 10, strict: true, showNumbers: true };
+
+// ═══════════════════════════════════════════════════════
+//  CANVAS RENDERER
+// ═══════════════════════════════════════════════════════
+const gameCanvas = document.getElementById('game-canvas');
+const gameCtx = gameCanvas.getContext('2d');
+let cellSize = 32;
+
+function computeCellSize() {
+  const wrapEl = document.getElementById('canvas-wrap');
+  if (state.mode !== 'square') {
+    gameCanvas.width = state.voronoiW;
+    gameCanvas.height = state.voronoiH;
+    gameCanvas.style.imageRendering = 'auto';
+  } else {
+    const minDim = Math.min(wrapEl.clientWidth, wrapEl.clientHeight);
+    cellSize = Math.max(12, Math.floor(minDim / state.gridSize));
+    gameCanvas.width = cellSize * state.gridSize;
+    gameCanvas.height = cellSize * state.gridSize;
+    gameCanvas.style.imageRendering = 'pixelated';
+  }
+}
+
+function getContrastColor(rgb) {
+  const m = rgb.match(/\d+/g);
+  const lum = 0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2];
+  return lum > 140 ? '#222' : '#eee';
+}
+
+function renderGrid() {
+  const ctx = gameCtx;
+  const sz = state.gridSize;
+  const cs = cellSize;
+
+  ctx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+  for (let row = 0; row < sz; row++) {
+    for (let col = 0; col < sz; col++) {
+      const idx = row * sz + col;
+      const colorIdx = state.grid[idx];
+      const isFilled = state.filled[idx] !== -1;
+      const x = col * cs, y = row * cs;
+
+      if (isFilled) {
+        ctx.fillStyle = state.palette[colorIdx];
+        ctx.fillRect(x, y, cs, cs);
+      } else {
+        ctx.fillStyle = '#f5f5f0';
+        ctx.fillRect(x, y, cs, cs);
+        // Number
+        if (state.showNumbers && cs >= 14) {
+          ctx.fillStyle = '#666';
+          const fontSize = Math.max(7, Math.floor(cs * 0.38));
+          ctx.font = `${fontSize}px -apple-system, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(colorIdx + 1, x + cs / 2, y + cs / 2);
+        }
+      }
+
+      // Grid line
+      ctx.strokeStyle = isFilled ? 'rgba(0,0,0,0.08)' : 'rgba(0,0,0,0.15)';
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(x + 0.25, y + 0.25, cs - 0.5, cs - 0.5);
+    }
+  }
+
+  // Hint overlay — gold wash on unfilled cells of the selected color
+  if (state.hintOn) {
+    ctx.fillStyle = 'rgba(255,215,0,0.38)';
+    for (let row = 0; row < sz; row++) {
+      for (let col = 0; col < sz; col++) {
+        const idx = row * sz + col;
+        if (state.grid[idx] === state.selectedColor && state.filled[idx] === -1) {
+          ctx.fillRect(col * cs, row * cs, cs, cs);
+        }
+      }
+    }
+  }
+}
+
+function renderVoronoi() {
+  const W = state.voronoiW, H = state.voronoiH;
+  const ctx = gameCtx;
+
+  // Pre-parse palette once
+  const palRGB = state.palette.map(c => { const m = c.match(/\d+/g); return [+m[0],+m[1],+m[2]]; });
+
+  const imageData = ctx.createImageData(W, H);
+  const d = imageData.data;
+
+  for (let i = 0; i < W * H; i++) {
+    const s = state.cellOf[i];
+    const filled = state.filled[s] !== -1;
+    if (filled) {
+      const [r,g,b] = palRGB[state.grid[s]];
+      d[i*4]=r; d[i*4+1]=g; d[i*4+2]=b; d[i*4+3]=255;
+    } else if (state.hintOn && state.grid[s] === state.selectedColor) {
+      d[i*4]=255; d[i*4+1]=215; d[i*4+2]=0; d[i*4+3]=255;
+    } else {
+      d[i*4]=245; d[i*4+1]=245; d[i*4+2]=240; d[i*4+3]=255;
+    }
+  }
+
+  // Darken boundary pixels (4-connected edge detection)
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const i = py*W+px, c = state.cellOf[i];
+      const border = (px < W-1 && state.cellOf[i+1] !== c) ||
+                     (py < H-1 && state.cellOf[i+W] !== c) ||
+                     (px > 0   && state.cellOf[i-1] !== c) ||
+                     (py > 0   && state.cellOf[i-W] !== c);
+      if (border) { d[i*4]*=0.4; d[i*4+1]*=0.4; d[i*4+2]*=0.4; }
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+
+  // Labels at centroids
+  if (state.showNumbers) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let s = 0; s < state.numCells; s++) {
+      if (state.filled[s] !== -1 || state.cellPixelCount[s] < 18) continue;
+      const [cx, cy] = state.centroids[s];
+      const fs = Math.max(5, Math.min(11, Math.sqrt(state.cellPixelCount[s]) * 0.44));
+      ctx.font = `bold ${fs}px sans-serif`;
+      ctx.fillStyle = '#333';
+      ctx.fillText(state.grid[s] + 1, cx, cy);
+    }
+  }
+}
+
+function render() {
+  if (state.mode !== 'square') renderVoronoi();
+  else renderGrid();
+}
+
+function centerView() {
+  const wrap = document.getElementById('canvas-wrap');
+  const ww = wrap.clientWidth, wh = wrap.clientHeight;
+  const cw = gameCanvas.width, ch = gameCanvas.height;
+  const scale = Math.min(ww / cw, wh / ch) * 0.95;
+  state.viewScale = scale;
+  state.viewX = (ww - cw * scale) / 2;
+  state.viewY = (wh - ch * scale) / 2;
+  applyTransform();
+}
+
+function applyTransform() {
+  gameCanvas.style.transform = `translate(${state.viewX}px, ${state.viewY}px) scale(${state.viewScale})`;
+  gameCanvas.style.transformOrigin = '0 0';
+}
+
+function updateProgress() {
+  const total = state.grid.length;
+  const done = state.filled.filter(v => v !== -1).length;
+  const pct = Math.round((done / total) * 100);
+  document.getElementById('progress-text').textContent = pct + '%';
+
+  // Update palette "done" state
+  const paletteCounts = new Int32Array(state.palette.length);
+  const filledCounts = new Int32Array(state.palette.length);
+  for (let i = 0; i < total; i++) {
+    paletteCounts[state.grid[i]]++;
+    if (state.filled[i] !== -1) filledCounts[state.grid[i]]++;
+  }
+  document.querySelectorAll('.palette-swatch').forEach((sw, i) => {
+    sw.classList.toggle('done', filledCounts[i] === paletteCounts[i]);
+  });
+
+  if (done === total) setTimeout(onComplete, 300);
+}
+
+function onComplete() {
+  clearCompletedSave();
+  playFanfare();
+  launchConfetti();
+  document.getElementById('complete-overlay').classList.add('show');
+}
+
+// ═══════════════════════════════════════════════════════
+//  TOUCH / POINTER HANDLING
+// ═══════════════════════════════════════════════════════
+function canvasToCell(clientX, clientY) {
+  const wrapEl = document.getElementById('canvas-wrap');
+  const rect = wrapEl.getBoundingClientRect();
+  const lx = (clientX - rect.left - state.viewX) / state.viewScale;
+  const ly = (clientY - rect.top - state.viewY) / state.viewScale;
+  if (state.mode !== 'square') {
+    const px = Math.floor(lx), py = Math.floor(ly);
+    if (px < 0 || py < 0 || px >= state.voronoiW || py >= state.voronoiH) return null;
+    return state.cellOf[py * state.voronoiW + px];
+  }
+  const col = Math.floor(lx / cellSize);
+  const row = Math.floor(ly / cellSize);
+  if (col < 0 || row < 0 || col >= state.gridSize || row >= state.gridSize) return null;
+  return row * state.gridSize + col;
+}
+
+function fillCell(idx) {
+  if (idx === null) return;
+  if (state.filled[idx] !== -1) return; // already filled
+  const correctColor = state.grid[idx];
+  if (state.strict && state.selectedColor !== correctColor) {
+    // Flash rejection
+    flashReject(idx);
+    return;
+  }
+  state.filled[idx] = state.selectedColor;
+  render();
+  updateProgress();
+}
+
+function flashReject(idx) {
+  if (state.mode !== 'square') {
+    const W = state.voronoiW, H = state.voronoiH;
+    const imageData = gameCtx.getImageData(0, 0, W, H);
+    const d = imageData.data;
+    for (let i = 0; i < W * H; i++) {
+      if (state.cellOf[i] === idx) {
+        d[i*4]   = Math.min(255, d[i*4]   * 0.4 + 140);
+        d[i*4+1] = Math.min(255, d[i*4+1] * 0.4 + 27);
+        d[i*4+2] = Math.min(255, d[i*4+2] * 0.4 + 36);
+      }
+    }
+    gameCtx.putImageData(imageData, 0, 0);
+  } else {
+    const col = idx % state.gridSize;
+    const row = Math.floor(idx / state.gridSize);
+    const x = col * cellSize, y = row * cellSize;
+    gameCtx.fillStyle = 'rgba(233,69,96,0.5)';
+    gameCtx.fillRect(x, y, cellSize, cellSize);
+  }
+  setTimeout(() => render(), 180);
+}
+
+let pointers = {};
+let pinchStartDist = 0, pinchStartScale = 0;
+let panStartX = 0, panStartY = 0, panStartVX = 0, panStartVY = 0;
+
+const wrap = document.getElementById('canvas-wrap');
+
+wrap.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+  const pts = Object.values(pointers);
+
+  if (pts.length === 1) {
+    panStartX = e.clientX; panStartY = e.clientY;
+    panStartVX = state.viewX; panStartVY = state.viewY;
+    state.dragging = false;
+  } else if (pts.length === 2) {
+    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+    pinchStartDist = Math.sqrt(dx * dx + dy * dy);
+    pinchStartScale = state.viewScale;
+  }
+});
+
+wrap.addEventListener('pointermove', e => {
+  e.preventDefault();
+  if (!pointers[e.pointerId]) return;
+  pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+  const pts = Object.values(pointers);
+
+  if (pts.length === 1) {
+    const dx = e.clientX - panStartX, dy = e.clientY - panStartY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) state.dragging = true;
+    if (state.dragging) {
+      state.viewX = panStartVX + dx;
+      state.viewY = panStartVY + dy;
+      applyTransform();
+    }
+  } else if (pts.length === 2) {
+    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const newScale = Math.max(0.3, Math.min(8, pinchStartScale * (dist / pinchStartDist)));
+    const cx = (pts[0].x + pts[1].x) / 2;
+    const cy = (pts[0].y + pts[1].y) / 2;
+    const rect = wrap.getBoundingClientRect();
+    const lx = cx - rect.left, ly = cy - rect.top;
+    state.viewX = lx - (lx - state.viewX) * (newScale / state.viewScale);
+    state.viewY = ly - (ly - state.viewY) * (newScale / state.viewScale);
+    state.viewScale = newScale;
+    applyTransform();
+  }
+});
+
+wrap.addEventListener('pointerup', e => {
+  e.preventDefault();
+  if (!state.dragging && Object.keys(pointers).length === 1) {
+    fillCell(canvasToCell(e.clientX, e.clientY));
+  }
+  delete pointers[e.pointerId];
+  state.dragging = false;
+});
+
+wrap.addEventListener('pointercancel', e => { delete pointers[e.pointerId]; });
+
+// ═══════════════════════════════════════════════════════
+//  PALETTE UI
+// ═══════════════════════════════════════════════════════
+function buildPalette() {
+  const bar = document.getElementById('palette-bar');
+  bar.innerHTML = '';
+  state.palette.forEach((color, i) => {
+    const sw = document.createElement('div');
+    sw.className = 'palette-swatch' + (i === state.selectedColor ? ' selected' : '');
+    sw.style.background = color;
+    sw.style.color = getContrastColor(color);
+    sw.textContent = i + 1;
+    sw.addEventListener('pointerdown', e => { e.stopPropagation(); });
+    sw.addEventListener('click', () => {
+      state.selectedColor = i;
+      document.querySelectorAll('.palette-swatch').forEach((s, j) => {
+        s.classList.toggle('selected', j === i);
+      });
+      if (state.hintOn) render();
+    });
+    bar.appendChild(sw);
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+//  HINT: HIGHLIGHT CELLS FOR SELECTED COLOR
+// ═══════════════════════════════════════════════════════
+const hintBtn = document.getElementById('hint-btn');
+hintBtn.addEventListener('click', () => {
+  state.hintOn = !state.hintOn;
+  hintBtn.classList.toggle('hint-active', state.hintOn);
+  render();
+});
+
+// ═══════════════════════════════════════════════════════
+//  RESET
+// ═══════════════════════════════════════════════════════
+document.getElementById('reset-btn').addEventListener('click', () => {
+  if (!state.grid) return;
+  state.filled.fill(-1);
+  render();
+  updateProgress();
+});
+
+// ═══════════════════════════════════════════════════════
+//  BACK BUTTON
+// ═══════════════════════════════════════════════════════
+document.getElementById('back-btn').addEventListener('click', () => {
+  savePuzzle();
+  buildSavesSection();
+  showScreen('gallery-screen');
+});
+
+// ═══════════════════════════════════════════════════════
+//  SCREEN NAV
+// ═══════════════════════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('hidden', s.id !== id));
+}
+
+// ═══════════════════════════════════════════════════════
+//  START GAME FROM SOURCE CANVAS
+// ═══════════════════════════════════════════════════════
+function startGame(srcCanvas, title) {
+  showLoading(true);
+  setTimeout(() => {
+    const nc = settings.numColors;
+    state.mode = settings.gridStyle;
+    state.strict = settings.strict;
+    state.showNumbers = settings.showNumbers;
+    state.selectedColor = 0;
+    state.hintOn = false;
+    state.title = title;
+    state.saveId = `${title}|${settings.gridStyle}|${settings.gridStyle === 'square' ? settings.gridSize : settings.voronoiSeeds}|${settings.numColors}`;
+    hintBtn.classList.remove('hint-active');
+
+    if (settings.gridStyle === 'square') {
+      const gs = settings.gridSize;
+      const result = imageToGrid(srcCanvas, gs, nc);
+      state.grid = result.grid;
+      state.filled = new Int32Array(result.grid.length).fill(-1);
+      state.palette = result.palette;
+      state.gridSize = gs;
+    } else {
+      const fn = { voronoi: imageToSLIC, triangle: imageToTriangles, hexagon: imageToHexagons }[settings.gridStyle];
+      const result = fn(srcCanvas, settings.voronoiSeeds, nc);
+      state.grid = result.grid;
+      state.filled = new Int32Array(result.numCells).fill(-1);
+      state.palette = result.palette;
+      state.numCells = result.numCells;
+      state.cellOf = result.cellOf;
+      state.centroids = result.centroids;
+      state.cellPixelCount = result.cellPixelCount;
+      state.voronoiW = result.voronoiW;
+      state.voronoiH = result.voronoiH;
+    }
+
+    document.getElementById('game-title').textContent = title;
+    computeCellSize();
+    render();
+    buildPalette();
+    centerView();
+    updateProgress();
+    showScreen('game-screen');
+    showLoading(false);
+  }, 50);
+}
+
+// ═══════════════════════════════════════════════════════
+//  LOADING OVERLAY
+// ═══════════════════════════════════════════════════════
+function showLoading(show) {
+  document.getElementById('loading-overlay').classList.toggle('hidden', !show);
+}
+
+// ═══════════════════════════════════════════════════════
+//  GALLERY
+// ═══════════════════════════════════════════════════════
+const LIBRARY = [
+  { src: 'library/ipad.jpg',                  label: 'iPad' },
+  { src: 'library/minecraft-flowerpots.jpg',  label: 'Flower Pots' },
+  { src: 'library/minecraft-grass.png',       label: 'Grass Block' },
+  { src: 'library/blue-whale.png',            label: 'Blue Whale' },
+  { src: 'library/chocolate-bar.jpg',         label: 'Chocolate Bar' },
+  { src: 'library/watermelon.avif',           label: 'Watermelon' },
+];
+
+function addLibraryCard(grid, entry) {
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 200;
+    const ctx = canvas.getContext('2d');
+    const s = Math.max(200 / img.width, 200 / img.height);
+    const sw = img.width * s, sh = img.height * s;
+    ctx.drawImage(img, (200 - sw) / 2, (200 - sh) / 2, sw, sh);
+
+    const card = document.createElement('div');
+    card.className = 'gallery-card';
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = entry.label;
+    card.appendChild(canvas);
+    card.appendChild(label);
+    card.addEventListener('click', () => startGame(canvas, entry.label));
+    grid.insertBefore(card, grid.querySelector('.custom-card'));
+  };
+  img.onerror = () => {};
+  img.src = entry.src;
+}
+
+function buildGallery() {
+  const grid = document.getElementById('gallery-grid');
+  grid.innerHTML = '';
+
+  // Custom card first so library images can insertBefore it
+  const custom = document.createElement('div');
+  custom.className = 'gallery-card custom-card';
+  custom.innerHTML = '<div class="custom-card-icon">+</div><div>Custom</div>';
+  custom.addEventListener('click', openCustomModal);
+  grid.appendChild(custom);
+
+  SAMPLES.forEach(sample => {
+    const card = document.createElement('div');
+    card.className = 'gallery-card';
+    const canvas = document.createElement('canvas');
+    canvas.width = 200; canvas.height = 200;
+    const ctx = canvas.getContext('2d');
+    sample.draw(ctx, 200, 200);
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = sample.label;
+    card.appendChild(canvas);
+    card.appendChild(label);
+    card.addEventListener('click', () => startGame(canvas, sample.label));
+    grid.insertBefore(card, custom);
+  });
+  LIBRARY.forEach(entry => addLibraryCard(grid, entry));
+}
+
+// ═══════════════════════════════════════════════════════
+//  CUSTOM IMAGE MODAL
+// ═══════════════════════════════════════════════════════
+const customModal = document.getElementById('custom-modal');
+
+function openCustomModal() { customModal.classList.remove('hidden'); }
+function closeCustomModal() { customModal.classList.add('hidden'); }
+
+document.getElementById('modal-close-btn').addEventListener('click', closeCustomModal);
+customModal.addEventListener('click', e => { if (e.target === customModal) closeCustomModal(); });
+
+document.getElementById('url-go-btn').addEventListener('click', loadFromURL);
+document.getElementById('url-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') loadFromURL();
+});
+
+document.getElementById('file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  closeCustomModal();
+  showLoading(true);
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 400;
+      const ctx = canvas.getContext('2d');
+      const scale = Math.max(400 / img.width, 400 / img.height);
+      const sw = img.width * scale, sh = img.height * scale;
+      ctx.drawImage(img, (400 - sw) / 2, (400 - sh) / 2, sw, sh);
+      showLoading(false);
+      startGame(canvas, file.name.replace(/\.[^.]+$/, ''));
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+
+function loadFromURL() {
+  const url = document.getElementById('url-input').value.trim();
+  if (!url) return;
+  closeCustomModal();
+  showLoading(true);
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 400;
+    const ctx = canvas.getContext('2d');
+    const scale = Math.max(400 / img.width, 400 / img.height);
+    const sw = img.width * scale, sh = img.height * scale;
+    ctx.drawImage(img, (400 - sw) / 2, (400 - sh) / 2, sw, sh);
+    showLoading(false);
+    startGame(canvas, 'Custom Image');
+  };
+  img.onerror = () => {
+    showLoading(false);
+    alert('Could not load image. Check the URL and try again (CORS restrictions may apply).');
+  };
+  img.src = url;
+}
+
+// ═══════════════════════════════════════════════════════
+//  PERSISTENCE
+// ═══════════════════════════════════════════════════════
+const SAVES_KEY = 'cbn-saves';
+const MAX_SAVES = 10;
+
+// Uint16 ↔ base64: compact serialization for the large cellOf map
+function cellOfToBase64(int32arr) {
+  const u16 = new Uint16Array(int32arr.length);
+  for (let i = 0; i < int32arr.length; i++) u16[i] = int32arr[i];
+  const u8 = new Uint8Array(u16.buffer);
+  let str = '';
+  const CHUNK = 8192;
+  for (let i = 0; i < u8.length; i += CHUNK)
+    str += String.fromCharCode.apply(null, u8.subarray(i, i + CHUNK));
+  return btoa(str);
+}
+
+function base64ToCellOf(b64) {
+  const str = atob(b64);
+  const u8 = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) u8[i] = str.charCodeAt(i);
+  const u16 = new Uint16Array(u8.buffer);
+  const i32 = new Int32Array(u16.length);
+  for (let i = 0; i < u16.length; i++) i32[i] = u16[i];
+  return i32;
+}
+
+function makeThumbnail() {
+  const t = document.createElement('canvas');
+  t.width = t.height = 120;
+  t.getContext('2d').drawImage(gameCanvas, 0, 0, 120, 120);
+  return t.toDataURL('image/jpeg', 0.72);
+}
+
+function loadSaves() {
+  try { return JSON.parse(localStorage.getItem(SAVES_KEY) || '[]'); }
+  catch { return []; }
+}
+
+function writeSaves(arr) {
+  try { localStorage.setItem(SAVES_KEY, JSON.stringify(arr)); } catch(e) {}
+}
+
+function savePuzzle() {
+  if (!state.saveId || !state.grid) return;
+  const total = state.grid.length;
+  const done  = state.filled.reduce((n, v) => n + (v !== -1 ? 1 : 0), 0);
+  const pct   = Math.round(done / total * 100);
+  if (pct === 0 || pct === 100) return;
+
+  const save = {
+    id: state.saveId, title: state.title, ts: Date.now(), pct,
+    mode: state.mode, strict: state.strict, showNumbers: state.showNumbers,
+    grid: Array.from(state.grid), filled: Array.from(state.filled),
+    palette: state.palette, thumb: makeThumbnail(),
+  };
+  if (state.mode !== 'square') {
+    save.numCells       = state.numCells;
+    save.voronoiW       = state.voronoiW;
+    save.voronoiH       = state.voronoiH;
+    save.cellOf16       = cellOfToBase64(state.cellOf);
+    save.centroids      = state.centroids;
+    save.cellPixelCount = Array.from(state.cellPixelCount);
+  } else {
+    save.gridSize = state.gridSize;
+  }
+
+  const rest = loadSaves().filter(s => s.id !== save.id);
+  writeSaves([save, ...rest].slice(0, MAX_SAVES));
+}
+
+function deleteSave(id) {
+  writeSaves(loadSaves().filter(s => s.id !== id));
+  buildSavesSection();
+}
+
+function clearCompletedSave() {
+  if (state.saveId) deleteSave(state.saveId);
+}
+
+function buildSavesSection() {
+  const section = document.getElementById('saves-section');
+  const scroll  = document.getElementById('saves-scroll');
+  const saves   = loadSaves();
+  scroll.innerHTML = '';
+  section.classList.toggle('visible', saves.length > 0);
+  saves.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'save-card';
+
+    const img = document.createElement('img');
+    img.src = s.thumb; img.alt = s.title;
+
+    const info = document.createElement('div');
+    info.className = 'save-info';
+    info.innerHTML = `<div class="save-name">${s.title}</div><div class="save-pct">${s.pct}%</div>`;
+
+    const del = document.createElement('button');
+    del.className = 'del-btn'; del.textContent = '×';
+    del.addEventListener('click', e => { e.stopPropagation(); deleteSave(s.id); });
+
+    card.append(img, info, del);
+    card.addEventListener('click', () => resumeGame(s));
+    scroll.appendChild(card);
+  });
+}
+
+function resumeGame(save) {
+  showLoading(true);
+  setTimeout(() => {
+    state.mode        = save.mode;
+    state.strict      = save.strict;
+    state.showNumbers = save.showNumbers;
+    state.grid        = new Int32Array(save.grid);
+    state.filled      = new Int32Array(save.filled);
+    state.palette     = save.palette;
+    state.selectedColor = 0;
+    state.hintOn      = false;
+    state.title       = save.title;
+    state.saveId      = save.id;
+    hintBtn.classList.remove('hint-active');
+
+    if (save.mode !== 'square') {
+      state.numCells        = save.numCells;
+      state.voronoiW        = save.voronoiW;
+      state.voronoiH        = save.voronoiH;
+      state.cellOf          = base64ToCellOf(save.cellOf16);
+      state.centroids       = save.centroids;
+      state.cellPixelCount  = new Int32Array(save.cellPixelCount);
+    } else {
+      state.gridSize = save.gridSize;
+    }
+
+    // Sync settings UI to match resumed game
+    settings.gridStyle    = save.mode;
+    settings.strict       = save.strict;
+    settings.showNumbers  = save.showNumbers;
+    ['square','triangle','hexagon','voronoi'].forEach(m => {
+      document.getElementById(`seg-${m}`)?.classList.toggle('active', m === save.mode);
+    });
+    document.getElementById('strict-toggle').checked  = save.strict;
+    document.getElementById('numbers-toggle').checked = save.showNumbers;
+    syncResSlider(save.mode);
+
+    document.getElementById('game-title').textContent = save.title;
+    computeCellSize();
+    render();
+    buildPalette();
+    centerView();
+    updateProgress();
+    showScreen('game-screen');
+    showLoading(false);
+  }, 50);
+}
+
+// ═══════════════════════════════════════════════════════
+//  SETTINGS SHEET
+// ═══════════════════════════════════════════════════════
+const sheet = document.getElementById('settings-sheet');
+
+document.getElementById('settings-fab-btn').addEventListener('click', () => {
+  sheet.classList.add('open');
+});
+sheet.addEventListener('click', e => {
+  if (e.target === sheet) sheet.classList.remove('open');
+});
+
+settings.gridStyle = 'square';
+settings.voronoiSeeds = 200;
+
+// Segmented control
+const resSlider = document.getElementById('res-slider');
+const resLabel = document.getElementById('res-label');
+const resSub = document.getElementById('res-sub');
+const resVal = document.getElementById('res-val');
+
+function syncResSlider(mode) {
+  if (mode === 'square') {
+    resSlider.min = 10; resSlider.max = 60; resSlider.step = 5;
+    resSlider.value = settings.gridSize;
+    resVal.textContent = settings.gridSize;
+    resLabel.textContent = 'Grid Resolution';
+    resSub.textContent = 'Number of cells per side';
+  } else {
+    resSlider.min = 50; resSlider.max = 500; resSlider.step = 25;
+    resSlider.value = settings.voronoiSeeds;
+    resVal.textContent = settings.voronoiSeeds;
+    const names = {voronoi:'Regions', triangle:'Triangles', hexagon:'Hexagons'};
+    resLabel.textContent = `Number of ${names[mode]||'Regions'}`;
+    resSub.textContent = 'More = smaller shapes';
+  }
+}
+
+const GRID_MODES = ['square', 'triangle', 'hexagon', 'voronoi'];
+GRID_MODES.forEach(m => {
+  document.getElementById(`seg-${m}`).addEventListener('click', () => {
+    settings.gridStyle = m;
+    GRID_MODES.forEach(mode =>
+      document.getElementById(`seg-${mode}`).classList.toggle('active', mode === m)
+    );
+    syncResSlider(m);
+  });
+});
+
+resSlider.addEventListener('input', () => {
+  const v = +resSlider.value;
+  resVal.textContent = v;
+  if (settings.gridStyle === 'square') settings.gridSize = v;
+  else settings.voronoiSeeds = v;
+});
+
+// Colors slider
+const colorsSlider = document.getElementById('colors-slider');
+const colorsVal = document.getElementById('colors-val');
+colorsSlider.value = settings.numColors;
+colorsVal.textContent = settings.numColors;
+colorsSlider.addEventListener('input', () => {
+  settings.numColors = +colorsSlider.value;
+  colorsVal.textContent = colorsSlider.value;
+});
+
+document.getElementById('strict-toggle').addEventListener('change', e => {
+  settings.strict = e.target.checked;
+  state.strict = settings.strict;
+});
+document.getElementById('numbers-toggle').addEventListener('change', e => {
+  settings.showNumbers = e.target.checked;
+  state.showNumbers = settings.showNumbers;
+  if (state.grid) render();
+});
+
+// ═══════════════════════════════════════════════════════
+//  PLAY AGAIN
+// ═══════════════════════════════════════════════════════
+document.getElementById('play-again-btn').addEventListener('click', () => {
+  document.getElementById('complete-overlay').classList.remove('show');
+  document.getElementById('confetti-canvas').style.display = 'none';
+  buildSavesSection();
+  showScreen('gallery-screen');
+});
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+showLoading(false);
+buildGallery();
+buildSavesSection();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
